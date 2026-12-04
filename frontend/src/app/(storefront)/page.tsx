@@ -4,8 +4,6 @@ import { CreditCard, Globe2, RotateCcw, ShieldCheck } from "lucide-react";
 
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Footer } from "@/components/storefront/footer";
-import { Header } from "@/components/storefront/header";
 import { Button } from "@/components/ui/button";
 import { HomeCatalogSkeleton } from "@/components/skeletons/product-skeletons";
 import { ProductGrid } from "@/features/products/components/product-grid";
@@ -31,13 +29,18 @@ function ProductSection({
   title,
   products,
   viewAllHref,
+  banded = false,
 }: {
   title: string;
   products: Product[] | null;
   viewAllHref: string;
+  /** Alternate section band: a quiet muted surface separates this
+   *  section from its neighbours so the page has rhythm instead of
+   *  one uniform stack of identical white sections. */
+  banded?: boolean;
 }) {
   return (
-    <section className="py-10">
+    <section className={banded ? "border-y border-border bg-muted/40 py-12" : "py-12"}>
       <Container>
         <div className="mb-6 flex items-end justify-between">
           <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
@@ -80,7 +83,7 @@ async function CatalogSections() {
   return (
     <>
         {/* Category showcase */}
-        <section id="categories" className="py-10">
+        <section id="categories" className="py-14">
           <Container>
             <h2 className="mb-6 text-2xl font-semibold tracking-tight">
               Shop by category
@@ -134,10 +137,11 @@ async function CatalogSections() {
           title="New arrivals"
           products={newest?.items ?? null}
           viewAllHref="/products?sort=newest"
+          banded
         />
 
         {/* Promotional banner */}
-        <section className="py-6">
+        <section className="py-10">
           <Container>
             <div className="flex flex-col items-start gap-3 rounded-2xl bg-primary p-8 text-primary-foreground sm:p-10">
               <h2 className="text-2xl font-semibold tracking-tight">
@@ -166,20 +170,16 @@ async function CatalogSections() {
 export default function Home() {
   return (
     <>
-      <Header />
       <main className="flex flex-1 flex-col">
         {/* Hero — DESIGN.md section 7.3 */}
         <section className="border-b border-border">
-          <Container className="flex flex-col items-start gap-6 py-16 sm:py-24">
-            <p className="text-sm font-medium uppercase tracking-widest text-muted-foreground">
-              Global store · USD · Stripe
-            </p>
+          <Container className="flex flex-col items-start gap-6 py-20 sm:py-28">
             <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
               Discover products worth shopping for.
             </h1>
             <p className="max-w-xl text-lg text-muted-foreground">
               Explore our latest collection — clear prices in USD, secure
-              checkout, and delivery wherever you are.
+              Stripe checkout, and delivery wherever you are.
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg">
@@ -197,7 +197,7 @@ export default function Home() {
         </Suspense>
 
         {/* Trust section */}
-        <section className="border-t border-border py-10">
+        <section className="border-t border-border py-14">
           <Container className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[
               {
@@ -232,7 +232,7 @@ export default function Home() {
 
         {/* Newsletter — UI only. There is no newsletter backend yet, so
             the form is honestly disabled instead of faking a signup. */}
-        <section className="border-t border-border py-10">
+        <section className="border-t border-border py-14">
           <Container className="flex flex-col items-start gap-4">
             <h2 className="text-2xl font-semibold tracking-tight">
               Get store updates
@@ -260,7 +260,6 @@ export default function Home() {
           </Container>
         </section>
       </main>
-      <Footer />
     </>
   );
 }

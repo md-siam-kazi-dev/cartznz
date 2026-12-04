@@ -97,3 +97,15 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* Type polish: headings wrap evenly instead of leaving a one-word
+   last line, and body copy avoids orphaned stragglers. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}

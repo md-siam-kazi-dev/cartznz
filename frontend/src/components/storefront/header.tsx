@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { Container } from "@/components/shared/container";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { SearchBox } from "@/components/storefront/search-box";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,7 +37,7 @@ export function Header() {
   }
 
   return (
-    <header className="border-b border-border">
+    <header className="sticky top-0 z-50 border-b border-border bg-background">
       <Container className="flex h-16 items-center gap-6">
         <Link href="/" className="shrink-0 text-lg font-bold tracking-tight">
           CARTZNZ
@@ -84,6 +85,7 @@ export function Header() {
                 </Button>
               </>
             )}
+          <ThemeToggle />
           <Link
             href="/wishlist"
             className="relative inline-flex items-center gap-2 text-sm font-medium"

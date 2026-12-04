@@ -4,8 +4,6 @@ import Link from "next/link";
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ProductsListingSkeleton } from "@/components/skeletons/product-skeletons";
-import { Footer } from "@/components/storefront/footer";
-import { Header } from "@/components/storefront/header";
 import { Button } from "@/components/ui/button";
 import {
   ProductFilters,
@@ -53,7 +51,6 @@ export default function ProductsPage({
 }) {
   return (
     <>
-      <Header />
       <main className="flex flex-1 flex-col">
         <Suspense
           fallback={
@@ -65,7 +62,6 @@ export default function ProductsPage({
           <ListingContent searchParams={searchParams} />
         </Suspense>
       </main>
-      <Footer />
     </>
   );
 }

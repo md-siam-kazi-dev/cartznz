@@ -5,8 +5,6 @@ import { notFound } from "next/navigation";
 
 import { Container } from "@/components/shared/container";
 import { ProductDetailSkeleton } from "@/components/skeletons/product-skeletons";
-import { Footer } from "@/components/storefront/footer";
-import { Header } from "@/components/storefront/header";
 import { ProductDetail } from "@/features/products/components/product-detail";
 import { ProductReviews } from "@/features/reviews/components/product-reviews";
 import { ProductGrid } from "@/features/products/components/product-grid";
@@ -67,7 +65,6 @@ export default function ProductPage({
 }) {
   return (
     <>
-      <Header />
       <main className="flex flex-1 flex-col">
         <Suspense
           fallback={
@@ -79,7 +76,6 @@ export default function ProductPage({
           <ProductContent params={params} />
         </Suspense>
       </main>
-      <Footer />
     </>
   );
 }

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { cn } from "@/lib/utils";
 
@@ -186,6 +187,7 @@ export default function AdminShell({
             Cartznz Admin
           </Link>
           <div className="ml-auto flex items-center gap-4">
+            <ThemeToggle />
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"

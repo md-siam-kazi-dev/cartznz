@@ -1,18 +1,14 @@
 import { Container } from "@/components/shared/container";
 import { HomeCatalogSkeleton } from "@/components/skeletons/product-skeletons";
-import { Footer } from "@/components/storefront/footer";
-import { Header } from "@/components/storefront/header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Home page loading state: mirrors the hero + catalog sections. */
 export default function HomeLoading() {
   return (
     <>
-      <Header />
       <main className="flex flex-1 flex-col">
         <section className="border-b border-border">
-          <Container className="flex flex-col items-start gap-6 py-16 sm:py-24">
-            <Skeleton className="h-4 w-48" />
+          <Container className="flex flex-col items-start gap-6 py-20 sm:py-28">
             <div className="flex w-full max-w-2xl flex-col gap-3">
               <Skeleton className="h-11 w-full sm:h-12" />
               <Skeleton className="h-11 w-2/3 sm:h-12" />
@@ -29,7 +25,6 @@ export default function HomeLoading() {
         </section>
         <HomeCatalogSkeleton />
       </main>
-      <Footer />
     </>
   );
 }
