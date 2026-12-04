@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+
+import { RegisterForm } from "@/features/auth/components/register-form";
+
+export const metadata: Metadata = { title: "Create account" };
+
+export default function RegisterPage() {
+  return (
+    <>
+      <div className="flex flex-col items-center gap-2 text-center">
+        <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
+        <p className="text-sm text-muted-foreground">
+          Shop globally — prices in USD, secure checkout by Stripe.
+        </p>
+      </div>
+      <RegisterForm />
+    </>
+  );
+}

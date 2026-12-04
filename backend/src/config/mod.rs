@@ -16,6 +16,12 @@ pub struct AppConfig {
     pub frontend_url: String,
     pub cookie_secure: bool,
     pub cookie_same_site: String,
+    /// Argon2id parameters (DATABASE.md / PRD env example).
+    pub argon2_memory_cost: u32,
+    pub argon2_iterations: u32,
+    pub argon2_parallelism: u32,
+    /// Lifetime of a password-reset token, in seconds (default 1 hour).
+    pub password_reset_expiry: u64,
     /// Stripe is the sole payment provider (global store, USD only).
     pub stripe_secret_key: Option<String>,
     pub stripe_webhook_secret: Option<String>,
@@ -58,9 +64,7 @@ impl AppConfig {
         };
 
         let cookie_same_site = var_or("COOKIE_SAME_SITE", "lax").to_lowercase();
-        if !["lax", "strict", "none"].contains(&cookie_same_site.as_str()) {
-            bail!("COOKIE_SAME_SITE must be one of: lax, strict, none");
-        }
+        validate_cookie_same_site(&cookie_same_site)?;
 
         Ok(Self {
             app_env,
@@ -78,6 +82,10 @@ impl AppConfig {
             frontend_url: var_or("FRONTEND_URL", "http://localhost:3000"),
             cookie_secure: parse_or("COOKIE_SECURE", false)?,
             cookie_same_site,
+            argon2_memory_cost: parse_or("ARGON2_MEMORY_COST", 19456u32)?,
+            argon2_iterations: parse_or("ARGON2_ITERATIONS", 2u32)?,
+            argon2_parallelism: parse_or("ARGON2_PARALLELISM", 1u32)?,
+            password_reset_expiry: parse_or("PASSWORD_RESET_EXPIRY", 3600u64)?,
             stripe_secret_key: std::env::var("STRIPE_SECRET_KEY")
                 .ok()
                 .filter(|v| !v.is_empty()),
@@ -89,5 +97,31 @@ impl AppConfig {
 
     pub fn is_production(&self) -> bool {
         self.app_env == "production"
+    }
+}
+
+pub fn validate_cookie_same_site(value: &str) -> anyhow::Result<()> {
+    if ["lax", "strict", "none"].contains(&value) {
+        Ok(())
+    } else {
+        bail!("COOKIE_SAME_SITE must be one of: lax, strict, none")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_site_accepts_valid_values() {
+        for v in ["lax", "strict", "none"] {
+            assert!(validate_cookie_same_site(v).is_ok());
+        }
+    }
+
+    #[test]
+    fn same_site_rejects_invalid_values() {
+        assert!(validate_cookie_same_site("sometimes").is_err());
+        assert!(validate_cookie_same_site("").is_err());
     }
 }

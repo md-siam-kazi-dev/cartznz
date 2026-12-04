@@ -1,10 +1,19 @@
-use axum::Router;
+use axum::{routing::get, Router};
+use serde_json::{json, Value};
 
-use crate::state::AppState;
+use crate::{
+    common::{errors::AppResult, responses},
+    modules::auth::extractor::AdminUser,
+    state::AppState,
+};
 
-/// Customer profiles and account management.
-/// Phase 1 provides the module skeleton only; endpoints are added in
-/// their scheduled phase.
+/// Phase-2 placeholder for the admin area: proves the `require_admin`
+/// guard end-to-end (customers get 403, unauthenticated callers 401).
+/// Real admin resources arrive with their own phases.
+async fn admin_ping(_admin: AdminUser) -> AppResult<(axum::http::StatusCode, axum::Json<crate::common::responses::ApiResponse<Value>>)> {
+    Ok(responses::ok("admin access granted", json!({ "area": "admin", "status": "ok" })))
+}
+
 pub fn router() -> Router<AppState> {
-    Router::new()
+    Router::new().route("/admin/ping", get(admin_ping))
 }

@@ -1,13 +1,36 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ShoppingCart } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { Container } from "@/components/shared/container";
+import { Button } from "@/components/ui/button";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { authService } from "@/services/auth.service";
 import { useCartCount } from "@/stores/cart-store";
 
 export function Header() {
   const count = useCartCount();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data: user, isLoading } = useCurrentUser();
+
+  async function onLogout() {
+    try {
+      await authService.logout();
+    } catch {
+      // Even if the API call fails, drop the cached user and move on;
+      // the cookie is cleared by the backend on success only.
+    }
+    queryClient.setQueryData(["auth", "me"], null);
+    queryClient.removeQueries({ queryKey: ["auth", "me"] });
+    toast.success("Signed out");
+    router.push("/");
+    router.refresh();
+  }
 
   return (
     <header className="border-b border-border">
@@ -16,6 +39,29 @@ export function Header() {
           CARTZNZ
         </Link>
         <nav className="flex items-center gap-4">
+          {!isLoading &&
+            (user ? (
+              <>
+                <span className="hidden text-sm text-muted-foreground sm:inline">
+                  {user.name}
+                </span>
+                <Button variant="ghost" size="sm" onClick={onLogout}>
+                  Logout
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="text-sm font-medium underline-offset-4 hover:underline"
+                >
+                  Login
+                </Link>
+                <Button asChild size="sm">
+                  <Link href="/register">Register</Link>
+                </Button>
+              </>
+            ))}
           <Link
             href="/cart"
             className="relative inline-flex items-center gap-2 text-sm font-medium"

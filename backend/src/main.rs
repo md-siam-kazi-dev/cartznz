@@ -14,6 +14,12 @@ async fn main() -> anyhow::Result<()> {
 
     let config = AppConfig::from_env().context("invalid configuration")?;
     let db = database::connect(&config).await?;
+    if let Err(err) = database::init_indexes(&db).await {
+        // Non-fatal at startup (Mongo may still be coming up); /ready
+        // reports live availability. Index creation is idempotent and
+        // is retried by the seed command / next successful start.
+        tracing::warn!("failed to create database indexes at startup: {err:#}");
+    }
     let addr = format!("{}:{}", config.server_host, config.server_port);
     let state = AppState::new(db, config);
 

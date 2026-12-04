@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+
+import { LoginForm } from "@/features/auth/components/login-form";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+export default function LoginPage() {
+  return (
+    <>
+      <div className="flex flex-col items-center gap-2 text-center">
+        <h1 className="text-2xl font-bold tracking-tight">Welcome back</h1>
+        <p className="text-sm text-muted-foreground">
+          Sign in to your Cartznz account.
+        </p>
+      </div>
+      <LoginForm />
+    </>
+  );
+}

@@ -47,18 +47,30 @@ cargo run          # http://localhost:8080 — GET /health, GET /ready
 
 ## Status
 
-**Phase 1 — Foundation: complete.**
+**Phase 2 — Authentication: complete.**
 
-- Frontend: Phase 1 dependencies installed (TanStack Query, Zustand,
-  React Hook Form + Zod, lucide-react, sonner), shadcn/ui set up manually
-  for Tailwind v4 (design tokens from `docs/DESIGN.md`, `Button`
-  component), central typed API client with refresh-on-401, providers,
-  cart UI store, service/type/schema layers.
-- Backend: Cargo project with config from environment, MongoDB
-  connection, central error/response envelopes, `/health` and `/ready`
-  endpoints, and skeletons for all business modules. The backend
-  compiles (`cargo build` passes). MongoDB was not run during Phase 1
-  verification on the build VM (no Docker/mongod there), so `/ready`
-  against a live database is not yet tested.
+- Backend: registration (always customer role), login/logout, JWT
+  access (15 min) + refresh (7 day) tokens in HttpOnly cookies, refresh
+  rotation with reuse detection and family revocation, Argon2id password
+  hashing, forgot/reset password (hashed single-use tokens, all sessions
+  revoked on reset), change password, role-based authorization with an
+  admin guard, in-memory login rate limiting, and an env-driven
+  `seed_admin` binary for the first admin account. Unique email / partial
+  unique phone indexes and refresh/reset-token TTL indexes are created
+  at startup.
+- Frontend: login, register, forgot-password, and reset-password pages
+  (React Hook Form + Zod, Sonner toasts), a completed auth service and
+  current-user hook, auth-aware header, and UX-only route protection
+  for `/account/*` and `/admin/*` via `src/proxy.ts` (Next 16's renamed
+  middleware; the backend remains the real security boundary).
 
-Next: Phase 2 — authentication.
+**Phase 1 — Foundation: complete** (frontend deps/shadcn/API client,
+Rust/Axum backend scaffold, MongoDB connection, health endpoints).
+
+Verification: backend `cargo build` passes and `cargo test` passes
+(14 unit tests: JWT, Argon2, token hashing, rate limiter, config —
+no live database needed); frontend `npm run lint` and `npm run build`
+pass. MongoDB was not run on the build VM (no Docker/mongod there), so
+live register/login flows against a real database are not yet tested.
+
+Next: Phase 3 — product system (categories, products, inventory).
