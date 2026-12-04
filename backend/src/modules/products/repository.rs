@@ -93,6 +93,13 @@ impl ProductRepository {
         Ok((items, total))
     }
 
+    /// Every product in the catalog (Phase 6 analytics aggregations
+    /// run in Rust over fetched documents, like the Phase 5 overview).
+    pub async fn list_all(&self) -> AppResult<Vec<Product>> {
+        let cursor = self.collection.find(doc! {}).await?;
+        Ok(cursor.try_collect().await?)
+    }
+
     pub async fn insert(&self, product: &Product) -> AppResult<ObjectId> {
         let result = self.collection.insert_one(product).await?;
         result

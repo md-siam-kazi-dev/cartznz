@@ -21,6 +21,20 @@ impl CouponRepository {
         }
     }
 
+    /// Every coupon (Phase 6 analytics aggregations).
+    pub async fn list_all_coupons(&self) -> AppResult<Vec<Coupon>> {
+        use futures_util::TryStreamExt;
+        let cursor = self.coupons.find(doc! {}).await?;
+        Ok(cursor.try_collect().await?)
+    }
+
+    /// Every coupon redemption (Phase 6 analytics aggregations).
+    pub async fn list_all_redemptions(&self) -> AppResult<Vec<CouponRedemption>> {
+        use futures_util::TryStreamExt;
+        let cursor = self.redemptions.find(doc! {}).await?;
+        Ok(cursor.try_collect().await?)
+    }
+
     pub async fn find_by_code(&self, normalized_code: &str) -> AppResult<Option<Coupon>> {
         Ok(self
             .coupons

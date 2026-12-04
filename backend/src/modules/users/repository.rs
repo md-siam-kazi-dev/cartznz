@@ -23,6 +23,13 @@ impl UserRepository {
         &self.collection
     }
 
+    /// Every user document (Phase 6 analytics aggregations).
+    pub async fn list_all(&self) -> AppResult<Vec<User>> {
+        use futures_util::TryStreamExt;
+        let cursor = self.collection.find(doc! {}).await?;
+        Ok(cursor.try_collect().await?)
+    }
+
     pub async fn find_by_email(&self, email: &str) -> AppResult<Option<User>> {
         Ok(self.collection.find_one(doc! { "email": email }).await?)
     }

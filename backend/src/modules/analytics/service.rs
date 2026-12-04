@@ -1,6 +1,6 @@
-//! Dashboard overview aggregation (Phase 5) — PRD section 6.1.
-//! Deep analytics (Phase 6) will replace the fetch-and-compute
-//! approach with MongoDB pipelines; at MVP volumes computing in Rust
+//! Dashboard overview aggregation (Phase 5) — PRD section 6.1, plus
+//! the Phase 6 report entry points, which delegate their math to the
+//! pure functions in `reports.rs`. At MVP volumes computing in Rust
 //! over fetched documents is simpler, correct, and — importantly —
 //! unit-testable as pure functions.
 //!
@@ -21,41 +21,42 @@ use std::collections::HashMap;
 
 use mongodb::bson::oid::ObjectId;
 
+use mongodb::bson::doc;
+
 use crate::{
-    common::errors::AppResult,
+    common::errors::{AppError, AppResult},
     modules::{
+        audit::service::AuditService,
+        cart::repository::CartRepository,
+        coupons::repository::CouponRepository,
         inventory::service::InventoryService,
         orders::{
-            model::{Order, ORDER_CANCELLED, ORDER_PENDING, PAYMENT_PAID, PAYMENT_PARTIALLY_REFUNDED},
+            model::{Order, ORDER_CANCELLED, ORDER_PENDING},
             repository::OrderRepository,
         },
-        payments::{
-            model::{Payment, STATUS_PAID, STATUS_PARTIALLY_REFUNDED, STATUS_REFUNDED},
-            repository::PaymentRepository,
-        },
+        payments::{model::Payment, repository::PaymentRepository},
         products::{model::STATUS_ACTIVE, repository::ProductRepository},
         users::{model::ROLE_CUSTOMER, repository::UserRepository},
     },
 };
 
-use super::dto::{BestSeller, DashboardOverview, RecentOrderSummary, RevenuePoint};
+use super::{
+    dto::{
+        BestSeller, CartsReport, CouponsReport, CustomersReport, DashboardOverview, ExportQuery,
+        InventoryQuery, InventoryReport, ProductsQuery, ProductsReport, RangeQuery,
+        RecentOrderSummary, RevenuePoint, SalesQuery, SalesReport,
+    },
+    reports::{
+        self, compute_carts, compute_coupons, compute_customer_export, compute_customers,
+        compute_inventory, compute_products, compute_sales, customers_csv, is_paid_order,
+        is_revenue_payment, orders_csv, payment_net, products_csv, sales_csv, Granularity,
+    },
+};
 
 fn rfc3339(dt: mongodb::bson::DateTime) -> String {
     chrono::DateTime::from_timestamp_millis(dt.timestamp_millis())
         .map(|c| c.to_rfc3339())
         .unwrap_or_default()
-}
-
-fn is_paid_order(order: &Order) -> bool {
-    order.payment_status == PAYMENT_PAID
-        || order.payment_status == PAYMENT_PARTIALLY_REFUNDED
-}
-
-fn is_revenue_payment(payment: &Payment) -> bool {
-    matches!(
-        payment.status.as_str(),
-        STATUS_PAID | STATUS_PARTIALLY_REFUNDED | STATUS_REFUNDED
-    )
 }
 
 /// The computed core of the overview (everything except the counts
@@ -83,7 +84,7 @@ pub fn compute_overview(
     let net_revenue: i64 = payments
         .iter()
         .filter(|p| is_revenue_payment(p))
-        .map(|p| p.amount - p.refunded_amount)
+        .map(|p| payment_net(p))
         .sum();
 
     let total_orders = orders
@@ -164,7 +165,7 @@ pub fn compute_overview(
             continue;
         }
         let entry = buckets.entry(date).or_insert((0, 0));
-        entry.0 += payment.amount - payment.refunded_amount;
+        entry.0 += payment_net(payment);
         entry.1 += 1;
     }
     let revenue_series = (0..days)
@@ -198,7 +199,10 @@ pub struct AnalyticsService {
     payments: PaymentRepository,
     products: ProductRepository,
     users: UserRepository,
+    coupons: CouponRepository,
+    carts: CartRepository,
     inventory: InventoryService,
+    audit: AuditService,
 }
 
 impl AnalyticsService {
@@ -208,7 +212,10 @@ impl AnalyticsService {
             payments: PaymentRepository::new(db),
             products: ProductRepository::new(db),
             users: UserRepository::new(db),
+            coupons: CouponRepository::new(db),
+            carts: CartRepository::new(db),
             inventory: InventoryService::new(db),
+            audit: AuditService::new(db),
         }
     }
 
@@ -242,6 +249,147 @@ impl AnalyticsService {
             revenue_series: core.revenue_series,
         })
     }
+
+    // --- Phase 6 reports -------------------------------------------------
+    //
+    // Each method fetches the documents it needs and delegates the
+    // math to the pure functions in `reports.rs` (unit-tested with
+    // fixtures). Range/granularity validation lives there too.
+
+    fn today() -> chrono::NaiveDate {
+        chrono::Utc::now().date_naive()
+    }
+
+    pub async fn sales(&self, query: &SalesQuery) -> AppResult<SalesReport> {
+        let (from, to) = reports::resolve_range(
+            query.from.as_deref(),
+            query.to.as_deref(),
+            Self::today(),
+        )?;
+        let granularity = Granularity::parse(query.granularity.as_deref())?;
+        let orders = self.orders.list_all().await?;
+        let payments = self.payments.list_all().await?;
+        Ok(compute_sales(&orders, &payments, from, to, granularity))
+    }
+
+    pub async fn products_report(&self, query: &ProductsQuery) -> AppResult<ProductsReport> {
+        let (from, to) = reports::resolve_range(
+            query.from.as_deref(),
+            query.to.as_deref(),
+            Self::today(),
+        )?;
+        let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
+        let orders = self.orders.list_all().await?;
+        let products = self.products.list_all().await?;
+        Ok(ProductsReport {
+            from: from.format("%Y-%m-%d").to_string(),
+            to: to.format("%Y-%m-%d").to_string(),
+            items: compute_products(&orders, &products, from, to, limit),
+        })
+    }
+
+    pub async fn customers_report(&self, query: &RangeQuery) -> AppResult<CustomersReport> {
+        let (from, to) = reports::resolve_range(
+            query.from.as_deref(),
+            query.to.as_deref(),
+            Self::today(),
+        )?;
+        let users = self.users.list_all().await?;
+        let orders = self.orders.list_all().await?;
+        Ok(compute_customers(&users, &orders, from, to))
+    }
+
+    pub async fn inventory_report(&self, query: &InventoryQuery) -> AppResult<InventoryReport> {
+        let products = self.products.list_all().await?;
+        let orders = self.orders.list_all().await?;
+        Ok(compute_inventory(
+            &products,
+            &orders,
+            Self::today(),
+            query.dead_stock_days.unwrap_or(90),
+        ))
+    }
+
+    pub async fn coupons_report(&self, query: &RangeQuery) -> AppResult<CouponsReport> {
+        let (from, to) = reports::resolve_range(
+            query.from.as_deref(),
+            query.to.as_deref(),
+            Self::today(),
+        )?;
+        let coupons = self.coupons.list_all_coupons().await?;
+        let redemptions = self.coupons.list_all_redemptions().await?;
+        let orders = self.orders.list_all().await?;
+        Ok(compute_coupons(&coupons, &redemptions, &orders, from, to))
+    }
+
+    pub async fn carts_report(&self) -> AppResult<CartsReport> {
+        let carts = self.carts.list_all().await?;
+        Ok(compute_carts(&carts, chrono::Utc::now()))
+    }
+
+    /// Build a CSV export and audit-log it (Phase 5 audit module).
+    /// Returns `(filename, csv_body)`. The export types are `sales`,
+    /// `products`, `customers` and `orders`; anything else is a 422.
+    pub async fn export(
+        &self,
+        actor_id: ObjectId,
+        query: &ExportQuery,
+    ) -> AppResult<(String, String)> {
+        let (from, to) = reports::resolve_range(
+            query.from.as_deref(),
+            query.to.as_deref(),
+            Self::today(),
+        )?;
+        let content = match query.export_type.as_str() {
+            "sales" => {
+                let granularity = Granularity::parse(query.granularity.as_deref())?;
+                let orders = self.orders.list_all().await?;
+                let payments = self.payments.list_all().await?;
+                sales_csv(&compute_sales(&orders, &payments, from, to, granularity))
+            }
+            "products" => {
+                let orders = self.orders.list_all().await?;
+                let products = self.products.list_all().await?;
+                // Exports are not truncated to the UI page limit.
+                products_csv(&compute_products(&orders, &products, from, to, usize::MAX))
+            }
+            "customers" => {
+                let users = self.users.list_all().await?;
+                let orders = self.orders.list_all().await?;
+                customers_csv(&compute_customer_export(&users, &orders))
+            }
+            "orders" => {
+                let orders = self.orders.list_all().await?;
+                let users = self.users.list_all().await?;
+                orders_csv(&orders, &users, from, to)
+            }
+            other => {
+                return Err(AppError::Validation(format!(
+                    "type must be sales, products, customers or orders, got '{other}'"
+                )));
+            }
+        };
+        self.audit
+            .record(
+                actor_id,
+                "analytics.export",
+                "analytics",
+                query.export_type.clone(),
+                doc! {
+                    "type": query.export_type.as_str(),
+                    "from": from.format("%Y-%m-%d").to_string(),
+                    "to": to.format("%Y-%m-%d").to_string(),
+                },
+            )
+            .await;
+        let filename = format!(
+            "cartznz-{}-{}-{}.csv",
+            query.export_type,
+            from.format("%Y%m%d"),
+            to.format("%Y%m%d")
+        );
+        Ok((filename, content))
+    }
 }
 
 #[cfg(test)]
@@ -250,9 +398,13 @@ mod tests {
     use crate::modules::{
         addresses::model::ShippingAddress,
         orders::{
-            model::{OrderItem, ORDER_CONFIRMED, ORDER_DELIVERED, PAYMENT_FAILED, PAYMENT_PENDING},
+            model::{
+                OrderItem, ORDER_CONFIRMED, ORDER_DELIVERED, PAYMENT_FAILED, PAYMENT_PAID,
+                PAYMENT_PARTIALLY_REFUNDED, PAYMENT_PENDING,
+            },
             pricing::Pricing,
         },
+        payments::model::{STATUS_PAID, STATUS_PARTIALLY_REFUNDED, STATUS_REFUNDED},
     };
 
     fn order(

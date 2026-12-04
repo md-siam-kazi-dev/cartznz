@@ -47,6 +47,38 @@ cargo run          # http://localhost:8080 — GET /health, GET /ready
 
 ## Status
 
+**Phase 6 — Analytics: complete.**
+
+- Backend (all under `/api/v1/admin/analytics`, admin-only): `sales`
+  (time series by day / ISO week / month over an inclusive UTC date
+  range, max 366 days: gross sales, refunds, net revenue, paid-order
+  count, units sold and AOV per zero-filled bucket), `products`
+  (per-product units, revenue, order count, current stock and
+  sell-through from paid orders), `customers` (new vs returning
+  buyers, repeat-purchase rate, average orders per customer, top
+  customers by spend), `inventory` (SKU/unit counts, stock value,
+  low/out-of-stock counts, dead stock), `coupons` (redemptions,
+  discount given and coupon-order revenue per coupon) and `carts`
+  (active vs abandoned server carts). Money definitions are shared
+  with the Phase 5 overview — net revenue is Σ over payments with
+  status paid / partially_refunded / refunded of
+  (amount − refundedAmount), computed by the same pure functions in
+  `backend/src/modules/analytics/reports.rs`. Product revenue is
+  gross item revenue: order-level refunds are not allocated to
+  individual products, because a partial refund cannot be attributed
+  to a specific line. Products carry no cost field, so inventory
+  value is labelled **retail value at selling price**, never a cost
+  valuation. Dead stock = active products with available stock and
+  no paid sale in the last 90 days; an abandoned cart = a cart with
+  items not updated for over 24 hours (checkout clears the cart, so
+  remaining items were not purchased). `export?type=sales|products|
+  customers|orders` streams a CSV download and is audit-logged.
+- Frontend: `/admin/analytics` (the sidebar item is now enabled) —
+  tabbed Sales / Products / Customers / Inventory / Coupons reports
+  with 7/30/90-day and 12-month presets, a granularity toggle,
+  recharts line chart with a text summary and data-table alternative,
+  and per-section CSV export buttons.
+
 **Phase 5 — Admin dashboard: complete.**
 
 - Backend: dashboard overview (`GET /api/v1/admin/dashboard/overview
@@ -203,22 +235,21 @@ rotation, Argon2id, RBAC, `seed_admin`). **Phase 1 — Foundation:
 complete.**
 
 Verification: backend `cargo build` passes and `cargo test` passes
-(89 unit tests — the 64 through Phase 4 plus the Phase 5 additions:
-the order status state machine, refund amount math + eligibility +
-full-refund order-status mapping, coupon definition validation,
-review rating summaries, dashboard KPI math over fixtures, and a
-full-router construction test; all DB-free by design). That router
-test caught a real pre-existing bug: every module since Phase 1 used
-axum 0.7-style `:id` route parameters, but axum 0.8 requires `{id}`
-and panics at startup — all route paths were converted to the
-`{param}` syntax and the merged router now builds cleanly.
+(101 unit tests — the 89 through Phase 5 plus 12 Phase 6 additions
+covering range/granularity validation, daily/weekly/monthly sales
+bucketing with refund netting and zero-fill, product performance
+exclusions, new-vs-returning customer math, inventory health and
+dead stock, coupon aggregation, cart abandonment, and CSV escaping
+and document generation; all DB-free by design). A full-router
+construction test guards the route table (it caught a real bug in
+Phase 5: axum 0.7-style `:id` parameters panicking under axum 0.8 —
+all paths now use `{param}` syntax).
 Frontend `npm run lint` passes and `npm run build` passes
-(31 routes, including the new `/admin` overview, `/admin/orders`,
-`/admin/customers`, `/admin/inventory`, `/admin/reviews` and
-`/admin/coupons`). MongoDB AND Stripe were not live on the build VM
-(no Docker/mongod there, and no Stripe keys), so admin flows,
-refund calls and review eligibility are verified by unit tests and
-builds — not live end-to-end runs. Live flows against a real
-database remain untested for the same reason.
+(32 routes, including the new `/admin/analytics`). MongoDB AND
+Stripe were not live on the build VM (no Docker/mongod there, and
+no Stripe keys), so analytics figures and exports are verified by
+unit tests over fixtures and by builds — not live end-to-end runs.
+Live flows against a real database remain untested for the same
+reason.
 
-Next: Phase 6 — Analytics.
+Next: Phase 7 — Testing & deployment.

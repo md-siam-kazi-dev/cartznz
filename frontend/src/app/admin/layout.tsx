@@ -64,12 +64,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Insights",
     items: [
-      {
-        href: "/admin/analytics",
-        label: "Analytics",
-        icon: BarChart3,
-        disabledNote: "Phase 6",
-      },
+      { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
     ],
   },
   {

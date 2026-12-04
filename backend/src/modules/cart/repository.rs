@@ -19,6 +19,13 @@ impl CartRepository {
         }
     }
 
+    /// Every cart document (Phase 6 cart-insight aggregations).
+    pub async fn list_all(&self) -> AppResult<Vec<Cart>> {
+        use futures_util::TryStreamExt;
+        let cursor = self.collection.find(doc! {}).await?;
+        Ok(cursor.try_collect().await?)
+    }
+
     pub async fn find_for_user(&self, user_id: ObjectId) -> AppResult<Option<Cart>> {
         Ok(self.collection.find_one(doc! { "userId": user_id }).await?)
     }
