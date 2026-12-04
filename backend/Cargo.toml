@@ -33,5 +33,6 @@ hex = "0.4"
 # body collection. Both crates are already in the dependency tree via
 # axum/tower-http; these add no new runtime dependencies.
 [dev-dependencies]
+serde_urlencoded = "0.7"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

@@ -246,7 +246,7 @@ impl InventoryService {
             Some(raw) => Some(Self::parse_id(raw, "productId")?),
             None => None,
         };
-        let pagination = &query.pagination;
+        let pagination = query.pagination();
         let (movements, total) = self
             .inventory
             .list_movements(product_id, pagination.skip(), pagination.limit())

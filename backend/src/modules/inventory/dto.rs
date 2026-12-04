@@ -79,8 +79,24 @@ pub struct InventoryListQuery {
 pub struct MovementsQuery {
     #[serde(default, alias = "productId")]
     pub product_id: Option<String>,
-    #[serde(flatten)]
-    pub pagination: crate::common::pagination::PaginationParams,
+    #[serde(default)]
+    pub page: Option<u64>,
+    #[serde(default)]
+    pub limit: Option<u64>,
+}
+
+impl MovementsQuery {
+    /// Pagination as the shared value type. `page`/`limit` are direct
+    /// fields rather than a `#[serde(flatten)]` PaginationParams:
+    /// serde_urlencoded cannot coerce numbers inside a flattened
+    /// struct ("invalid type: string \"1\", expected u64"), which
+    /// made every paginated admin request fail with 400.
+    pub fn pagination(&self) -> crate::common::pagination::PaginationParams {
+        crate::common::pagination::PaginationParams {
+            page: self.page.unwrap_or(1),
+            limit: self.limit.unwrap_or(20),
+        }
+    }
 }
 
 /// One row of the low-stock report: a product or a single variant whose

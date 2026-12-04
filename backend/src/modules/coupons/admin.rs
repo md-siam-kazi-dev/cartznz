@@ -255,7 +255,7 @@ impl AdminCouponService {
         } else {
             doc! { "$and": conditions }
         };
-        let pagination = &query.pagination;
+        let pagination = query.pagination();
         let (coupons, total) = self
             .coupons
             .list_admin(filter, pagination.skip(), pagination.limit())

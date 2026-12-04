@@ -414,7 +414,7 @@ impl ReviewService {
         } else {
             doc! { "$and": conditions }
         };
-        let pagination = &query.pagination;
+        let pagination = query.pagination();
         let (reviews, total) = self
             .reviews
             .list_admin(filter, pagination.skip(), pagination.limit())

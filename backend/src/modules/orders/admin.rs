@@ -255,7 +255,7 @@ impl AdminOrderService {
             doc! { "$and": conditions }
         };
 
-        let pagination = &query.pagination;
+        let pagination = query.pagination();
         let (orders, total) = self
             .orders
             .list_admin(filter, pagination.skip(), pagination.limit())

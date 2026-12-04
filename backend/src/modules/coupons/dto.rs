@@ -111,6 +111,22 @@ pub struct AdminCouponQuery {
     pub q: Option<String>,
     #[serde(default, alias = "isActive")]
     pub is_active: Option<bool>,
-    #[serde(flatten)]
-    pub pagination: PaginationParams,
+    #[serde(default)]
+    pub page: Option<u64>,
+    #[serde(default)]
+    pub limit: Option<u64>,
+}
+
+impl AdminCouponQuery {
+    /// Pagination as the shared value type. `page`/`limit` are direct
+    /// fields rather than a `#[serde(flatten)]` PaginationParams:
+    /// serde_urlencoded cannot coerce numbers inside a flattened
+    /// struct ("invalid type: string \"1\", expected u64"), which
+    /// made every paginated admin request fail with 400.
+    pub fn pagination(&self) -> PaginationParams {
+        PaginationParams {
+            page: self.page.unwrap_or(1),
+            limit: self.limit.unwrap_or(20),
+        }
+    }
 }
