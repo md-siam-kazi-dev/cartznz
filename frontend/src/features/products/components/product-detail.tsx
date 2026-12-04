@@ -76,7 +76,7 @@ export function ProductDetail({ product }: { product: Product }) {
   const main = images[selectedImage];
 
   return (
-    <div className="grid gap-10 lg:grid-cols-2">
+    <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
       {/* Gallery */}
       <div className="flex flex-col gap-3">
         {main ? (
@@ -92,7 +92,7 @@ export function ProductDetail({ product }: { product: Product }) {
           </div>
         )}
         {images.length > 1 && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {images.map((image, i) => (
               <button
                 key={`${image.url}-${i}`}
@@ -121,9 +121,9 @@ export function ProductDetail({ product }: { product: Product }) {
 
       {/* Information */}
       <div className="flex flex-col gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">{product.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{product.name}</h1>
         <RatingStars average={product.rating.average} count={product.rating.count} />
-        <div className="flex items-baseline gap-3">
+        <div className="flex flex-wrap items-baseline gap-3">
           <PriceDisplay
             cents={activePrice}
             compareAtCents={activeCompare}
@@ -195,26 +195,38 @@ export function ProductDetail({ product }: { product: Product }) {
           )}
         </p>
 
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-sm">
-            Quantity
-            <input
-              type="number"
-              min={1}
-              max={Number.isFinite(maxQty) ? maxQty : undefined}
-              value={quantity}
-              onChange={(e) =>
-                setQuantity(Math.max(1, Math.trunc(Number(e.target.value) || 1)))
-              }
-              className="h-10 w-20 rounded-md border border-input bg-background px-3 text-sm"
-            />
-          </label>
-          <Button size="lg" disabled={!canAdd} onClick={onAddToCart}>
-            <ShoppingCart /> Add to cart
-          </Button>
+        {/* Buy row: on mobile the quantity + Add to cart share one
+            line (Add stretches) and Save drops to its own full-width
+            line — the old single row was ~430px wide and crushed
+            itself on a 360px phone. From sm up it is one row again. */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <label className="flex shrink-0 items-center gap-2 text-sm">
+              Quantity
+              <input
+                type="number"
+                min={1}
+                max={Number.isFinite(maxQty) ? maxQty : undefined}
+                value={quantity}
+                onChange={(e) =>
+                  setQuantity(Math.max(1, Math.trunc(Number(e.target.value) || 1)))
+                }
+                className="h-10 w-20 rounded-md border border-input bg-background px-3 text-sm"
+              />
+            </label>
+            <Button
+              size="lg"
+              className="flex-1 whitespace-nowrap sm:flex-none"
+              disabled={!canAdd}
+              onClick={onAddToCart}
+            >
+              <ShoppingCart /> Add to cart
+            </Button>
+          </div>
           <Button
             size="lg"
             variant="outline"
+            className="w-full sm:w-auto"
             onClick={() => void wishlist.toggle(product.id, product.name)}
             aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
           >

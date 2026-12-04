@@ -155,10 +155,10 @@ async function ProductContent({
                 {Object.entries(product.attributes).map(([key, value]) => (
                   <div
                     key={key}
-                    className="flex items-center justify-between px-4 py-2.5 text-sm"
+                    className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm"
                   >
-                    <dt className="font-medium capitalize">{key}</dt>
-                    <dd className="text-muted-foreground">{value}</dd>
+                    <dt className="shrink-0 font-medium capitalize">{key}</dt>
+                    <dd className="min-w-0 break-words text-right text-muted-foreground">{value}</dd>
                   </div>
                 ))}
               </dl>

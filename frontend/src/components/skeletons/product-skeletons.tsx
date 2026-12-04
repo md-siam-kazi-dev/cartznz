@@ -79,7 +79,7 @@ export function ProductDetailSkeleton() {
     <div role="status" aria-label="Loading product">
       <span className="sr-only">Loading product…</span>
       <Skeleton className="mb-6 h-4 w-56" />
-      <div className="grid gap-10 lg:grid-cols-2">
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
         <div className="flex flex-col gap-3">
           <Skeleton className="aspect-square w-full rounded-xl" />
           <div className="flex gap-2">
