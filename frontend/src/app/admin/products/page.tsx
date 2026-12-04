@@ -6,6 +6,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
@@ -119,6 +126,46 @@ export default function AdminProductsPage() {
         />
       ) : (
         <>
+          <MobileCardList>
+            {products.data.items.map((p) => {
+              const stock = p.has_variants
+                ? p.variants.reduce(
+                    (sum, v) =>
+                      sum +
+                      (v.inventory.track_inventory
+                        ? Math.max(0, v.inventory.quantity - v.inventory.reserved)
+                        : 0),
+                    0,
+                  )
+                : p.inventory.quantity - p.inventory.reserved;
+              return (
+                <AdminCard key={p.id}>
+                  <AdminCardHeader
+                    title={p.name}
+                    badge={<StatusBadge status={p.status} />}
+                  />
+                  <AdminCardRow label="SKU">{p.sku}</AdminCardRow>
+                  <AdminCardRow label="Price">{formatUsd(p.price)}</AdminCardRow>
+                  <AdminCardRow label="Stock">{stock}</AdminCardRow>
+                  <AdminCardActions>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/admin/products/${p.id}/edit`}>Edit</Link>
+                    </Button>
+                    {p.status !== "archived" && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onArchive(p.id, p.name)}
+                      >
+                        Archive
+                      </Button>
+                    )}
+                  </AdminCardActions>
+                </AdminCard>
+              );
+            })}
+          </MobileCardList>
+          <div className="hidden md:block">
           <div className="overflow-x-auto rounded-xl border border-border">
             <table className="w-full text-left text-sm">
               <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
@@ -186,6 +233,7 @@ export default function AdminProductsPage() {
                 })}
               </tbody>
             </table>
+          </div>
           </div>
           {products.data.pagination.total_pages > 1 && (
             <div className="flex items-center gap-3">

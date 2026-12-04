@@ -13,6 +13,12 @@ import {
   YAxis,
 } from "recharts";
 
+import {
+  AdminCard,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import {
   ChartBlockSkeleton,
@@ -281,6 +287,27 @@ function SalesSection({ range }: { range: RangeParams }) {
               <summary className="cursor-pointer text-sm font-medium">
                 View data table
               </summary>
+              <div className="mt-3 md:hidden">
+                <MobileCardList>
+                  {data.buckets.map((b) => (
+                    <AdminCard key={b.period_start}>
+                      <AdminCardHeader title={b.period_start} />
+                      <AdminCardRow label="Gross">
+                        {formatUsd(b.gross_sales)}
+                      </AdminCardRow>
+                      <AdminCardRow label="Refunds">
+                        {formatUsd(b.refunds)}
+                      </AdminCardRow>
+                      <AdminCardRow label="Net">
+                        {formatUsd(b.net_revenue)}
+                      </AdminCardRow>
+                      <AdminCardRow label="Orders">{b.orders}</AdminCardRow>
+                      <AdminCardRow label="Units">{b.units_sold}</AdminCardRow>
+                    </AdminCard>
+                  ))}
+                </MobileCardList>
+              </div>
+              <div className="hidden md:block">
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -306,6 +333,7 @@ function SalesSection({ range }: { range: RangeParams }) {
                     ))}
                   </tbody>
                 </table>
+              </div>
               </div>
             </details>
           </section>
@@ -377,6 +405,31 @@ function ProductsSection({ range }: { range: RangeParams }) {
           aria-label="Product performance"
           className="overflow-x-auto rounded-xl border border-border bg-card"
         >
+          <div className="p-4 md:hidden">
+            <MobileCardList>
+              {items.map((p) => (
+                <AdminCard key={p.product_id}>
+                  <AdminCardHeader title={p.name} />
+                  <AdminCardRow label="SKU">{p.sku}</AdminCardRow>
+                  <AdminCardRow label="Status">{p.status}</AdminCardRow>
+                  <AdminCardRow label="Units sold">{p.units_sold}</AdminCardRow>
+                  <AdminCardRow label="Revenue">
+                    {formatUsd(p.revenue)}
+                  </AdminCardRow>
+                  <AdminCardRow label="Orders">{p.orders}</AdminCardRow>
+                  <AdminCardRow label="Stock now">
+                    {p.current_stock === null ? "Untracked" : p.current_stock}
+                  </AdminCardRow>
+                  <AdminCardRow label="Sell-through">
+                    {p.sell_through_percent === null
+                      ? "—"
+                      : `${p.sell_through_percent.toFixed(2)}%`}
+                  </AdminCardRow>
+                </AdminCard>
+              ))}
+            </MobileCardList>
+          </div>
+          <div className="hidden md:block">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -430,6 +483,7 @@ function ProductsSection({ range }: { range: RangeParams }) {
               ))}
             </tbody>
           </table>
+          </div>
           <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
             Revenue is gross item revenue from paid orders; order-level refunds
             are not allocated to individual products (see the Sales tab for net
@@ -486,6 +540,25 @@ function CustomersSection({ range }: { range: RangeParams }) {
                 No paid orders yet.
               </p>
             ) : (
+              <>
+              <div className="p-4 md:hidden">
+                <MobileCardList>
+                  {data.top_customers.map((c) => (
+                    <AdminCard key={c.user_id}>
+                      <AdminCardHeader title={c.name} />
+                      <AdminCardRow label="Email">{c.email}</AdminCardRow>
+                      <AdminCardRow label="Orders">{c.orders}</AdminCardRow>
+                      <AdminCardRow label="Total spent">
+                        {formatUsd(c.total_spent)}
+                      </AdminCardRow>
+                      <AdminCardRow label="Last order">
+                        {new Date(c.last_order_at).toLocaleDateString("en-US")}
+                      </AdminCardRow>
+                    </AdminCard>
+                  ))}
+                </MobileCardList>
+              </div>
+              <div className="hidden md:block">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -511,6 +584,8 @@ function CustomersSection({ range }: { range: RangeParams }) {
                   ))}
                 </tbody>
               </table>
+              </div>
+              </>
             )}
           </section>
         </>
@@ -564,6 +639,25 @@ function InventorySection() {
                 {data.dead_stock_days} days.
               </p>
             ) : (
+              <>
+              <div className="p-4 md:hidden">
+                <MobileCardList>
+                  {data.dead_stock.map((d) => (
+                    <AdminCard key={d.product_id}>
+                      <AdminCardHeader title={d.name} />
+                      <AdminCardRow label="SKU">{d.sku}</AdminCardRow>
+                      <AdminCardRow label="Stock">{d.stock}</AdminCardRow>
+                      <AdminCardRow label="Retail value">
+                        {formatUsd(d.retail_value)}
+                      </AdminCardRow>
+                      <AdminCardRow label="Last sale">
+                        {d.last_sale_at ?? "Never sold"}
+                      </AdminCardRow>
+                    </AdminCard>
+                  ))}
+                </MobileCardList>
+              </div>
+              <div className="hidden md:block">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -589,6 +683,8 @@ function InventorySection() {
                   ))}
                 </tbody>
               </table>
+              </div>
+              </>
             )}
           </section>
         </>
@@ -614,6 +710,46 @@ function CouponsSection({ range }: { range: RangeParams }) {
           aria-label="Coupon performance"
           className="overflow-x-auto rounded-xl border border-border bg-card"
         >
+          <div className="p-4 md:hidden">
+            <MobileCardList>
+              {data.items.map((c) => (
+                <AdminCard key={c.coupon_id}>
+                  <AdminCardHeader
+                    title={c.code}
+                    badge={
+                      <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs font-medium">
+                        {c.is_active ? "Active" : "Inactive"}
+                      </span>
+                    }
+                  />
+                  <AdminCardRow label="Redemptions">
+                    {c.redemptions}
+                  </AdminCardRow>
+                  <AdminCardRow label="Discount given">
+                    {formatUsd(c.discount_given)}
+                  </AdminCardRow>
+                  <AdminCardRow label="Coupon order revenue">
+                    {formatUsd(c.revenue)}
+                  </AdminCardRow>
+                </AdminCard>
+              ))}
+              <AdminCard>
+                <AdminCardHeader
+                  title={`Totals for ${data.from} to ${data.to}`}
+                />
+                <AdminCardRow label="Redemptions">
+                  {data.total_redemptions}
+                </AdminCardRow>
+                <AdminCardRow label="Discount given">
+                  {formatUsd(data.total_discount_given)}
+                </AdminCardRow>
+                <AdminCardRow label="Coupon order revenue">
+                  {formatUsd(data.total_revenue)}
+                </AdminCardRow>
+              </AdminCard>
+            </MobileCardList>
+          </div>
+          <div className="hidden md:block">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -648,6 +784,7 @@ function CouponsSection({ range }: { range: RangeParams }) {
               </tr>
             </tbody>
           </table>
+          </div>
           <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
             Revenue is the full total of orders that redeemed the coupon in the
             range — not incremental revenue caused by the coupon.

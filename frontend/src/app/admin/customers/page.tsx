@@ -4,8 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
+import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/admin/pagination";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
 import { formatUsd } from "@/lib/utils";
@@ -76,6 +84,41 @@ export default function AdminCustomersPage() {
         />
       ) : (
         <>
+          <MobileCardList>
+            {customers.data.items.map((customer) => (
+              <AdminCard key={customer.id}>
+                <AdminCardHeader
+                  title={customer.name}
+                  badge={
+                    <span
+                      className={cn(
+                        "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium",
+                        customer.is_active
+                          ? "border-green-200 bg-green-50 text-green-900"
+                          : "border-red-200 bg-red-50 text-red-900",
+                      )}
+                    >
+                      {customer.is_active ? "Active" : "Blocked"}
+                    </span>
+                  }
+                />
+                <AdminCardRow label="Email">{customer.email}</AdminCardRow>
+                <AdminCardRow label="Joined">
+                  {new Date(customer.created_at).toLocaleDateString()}
+                </AdminCardRow>
+                <AdminCardRow label="Orders">{customer.order_count}</AdminCardRow>
+                <AdminCardRow label="Total spent">
+                  {formatUsd(customer.total_spent)}
+                </AdminCardRow>
+                <AdminCardActions>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/admin/customers/${customer.id}`}>View</Link>
+                  </Button>
+                </AdminCardActions>
+              </AdminCard>
+            ))}
+          </MobileCardList>
+          <div className="hidden md:block">
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <table className="w-full text-sm">
               <thead>
@@ -129,6 +172,7 @@ export default function AdminCustomersPage() {
                 ))}
               </tbody>
             </table>
+          </div>
           </div>
           <Pagination meta={customers.data.pagination} onPage={setPage} />
         </>

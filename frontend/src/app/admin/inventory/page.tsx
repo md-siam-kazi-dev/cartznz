@@ -4,6 +4,13 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
@@ -199,6 +206,53 @@ export default function AdminInventoryPage() {
           }
         />
       ) : (
+        <>
+        <MobileCardList>
+          {inventory.data.map((row) => (
+            <AdminCard key={`${row.product_id}-${row.variant_id ?? "base"}`}>
+              <AdminCardHeader
+                title={
+                  row.variant_name
+                    ? `${row.product_name} — ${row.variant_name}`
+                    : row.product_name
+                }
+                badge={
+                  <StockStatusBadge
+                    available={row.available}
+                    threshold={row.low_stock_threshold}
+                  />
+                }
+              />
+              <AdminCardRow label="SKU">{row.sku}</AdminCardRow>
+              <AdminCardRow label="On hand">{row.quantity}</AdminCardRow>
+              <AdminCardRow label="Reserved">{row.reserved}</AdminCardRow>
+              <AdminCardRow label="Available">{row.available}</AdminCardRow>
+              <AdminCardRow label="Threshold">
+                {row.low_stock_threshold}
+              </AdminCardRow>
+              <AdminCardActions>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setAdjustRow(row)}
+                >
+                  Adjust
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setHistoryProduct(row);
+                    setMovementsPage(1);
+                  }}
+                >
+                  History
+                </Button>
+              </AdminCardActions>
+            </AdminCard>
+          ))}
+        </MobileCardList>
+        <div className="hidden md:block">
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
           <table className="w-full text-sm">
             <thead>
@@ -268,6 +322,8 @@ export default function AdminInventoryPage() {
             </tbody>
           </table>
         </div>
+        </div>
+        </>
       )}
 
       {historyProduct && (
@@ -296,6 +352,33 @@ export default function AdminInventoryPage() {
             </p>
           ) : (
             <>
+              <div className="px-5 py-4 md:hidden">
+                <MobileCardList>
+                  {movements.data.items.map((movement) => (
+                    <AdminCard key={movement.id}>
+                      <AdminCardHeader title={historyProduct.product_name} />
+                      <AdminCardRow label="Date">
+                        {new Date(movement.created_at).toLocaleString()}
+                      </AdminCardRow>
+                      <AdminCardRow label="Type">
+                        {movement.type.replace(/_/g, " ")}
+                      </AdminCardRow>
+                      <AdminCardRow label="Change">
+                        {movement.quantity > 0
+                          ? `+${movement.quantity}`
+                          : movement.quantity}
+                      </AdminCardRow>
+                      <AdminCardRow label="Stock after">
+                        {movement.new_quantity}
+                      </AdminCardRow>
+                      <AdminCardRow label="Reason">
+                        {movement.reason}
+                      </AdminCardRow>
+                    </AdminCard>
+                  ))}
+                </MobileCardList>
+              </div>
+              <div className="hidden md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -332,6 +415,7 @@ export default function AdminInventoryPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
               </div>
               <div className="px-5 py-3">
                 <Pagination

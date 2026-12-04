@@ -4,8 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
+import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/admin/pagination";
 import {
   OrderStatusBadge,
@@ -143,6 +151,37 @@ export default function AdminOrdersPage() {
         />
       ) : (
         <>
+          <MobileCardList>
+            {orders.data.items.map((order) => (
+              <AdminCard key={order.id}>
+                <AdminCardHeader
+                  title={order.order_number}
+                  badge={<OrderStatusBadge status={order.order_status} />}
+                />
+                <AdminCardRow label="Customer">
+                  {order.customer_name}
+                </AdminCardRow>
+                <AdminCardRow label="Date">
+                  {new Date(order.created_at).toLocaleDateString()}
+                </AdminCardRow>
+                <AdminCardRow label="Items">
+                  {order.items.reduce((sum, i) => sum + i.quantity, 0)}
+                </AdminCardRow>
+                <AdminCardRow label="Total">
+                  {formatUsd(order.pricing.total)}
+                </AdminCardRow>
+                <AdminCardRow label="Payment">
+                  <PaymentStatusBadge status={order.payment_status} />
+                </AdminCardRow>
+                <AdminCardActions>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/admin/orders/${order.id}`}>View</Link>
+                  </Button>
+                </AdminCardActions>
+              </AdminCard>
+            ))}
+          </MobileCardList>
+          <div className="hidden md:block">
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <table className="w-full text-sm">
               <thead>
@@ -195,6 +234,7 @@ export default function AdminOrdersPage() {
                 ))}
               </tbody>
             </table>
+          </div>
           </div>
           <Pagination meta={orders.data.pagination} onPage={setPage} />
         </>

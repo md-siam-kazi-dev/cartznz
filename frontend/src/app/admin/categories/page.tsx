@@ -4,6 +4,13 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
@@ -225,6 +232,29 @@ export default function AdminCategoriesPage() {
           description="Create the first category with the form above."
         />
       ) : (
+        <>
+        <MobileCardList>
+          {all.map((c) => (
+            <AdminCard key={c.id}>
+              <AdminCardHeader title={c.name} />
+              <AdminCardRow label="Slug">{c.slug}</AdminCardRow>
+              <AdminCardRow label="Parent">
+                {all.find((p) => p.id === c.parent_id)?.name ?? "Top level"}
+              </AdminCardRow>
+              <AdminCardRow label="Active">{c.is_active ? "Yes" : "No"}</AdminCardRow>
+              <AdminCardRow label="Sort">{c.sort_order}</AdminCardRow>
+              <AdminCardActions>
+                <Button variant="outline" size="sm" onClick={() => startEdit(c)}>
+                  Edit
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => onDelete(c)}>
+                  Delete
+                </Button>
+              </AdminCardActions>
+            </AdminCard>
+          ))}
+        </MobileCardList>
+        <div className="hidden md:block">
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-left text-sm">
             <thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground">
@@ -262,6 +292,8 @@ export default function AdminCategoriesPage() {
             </tbody>
           </table>
         </div>
+        </div>
+        </>
       )}
     </div>
   );

@@ -20,6 +20,27 @@ export function TableSkeleton({
   className?: string;
 }) {
   return (
+    <>
+      <div className="flex flex-col gap-3 md:hidden" aria-hidden="true">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div
+            key={i}
+            className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-5 w-16 rounded-full" />
+            </div>
+            {Array.from({ length: 3 }, (_, r) => (
+              <div key={r} className="flex items-center justify-between gap-4">
+                <Skeleton className="h-3.5 w-16" />
+                <Skeleton className="h-3.5 w-20" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="hidden md:block">
     <div
       role="status"
       aria-label="Loading table"
@@ -52,6 +73,8 @@ export function TableSkeleton({
         </tbody>
       </table>
     </div>
+      </div>
+    </>
   );
 }
 

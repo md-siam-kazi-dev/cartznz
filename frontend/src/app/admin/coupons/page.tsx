@@ -7,6 +7,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
@@ -380,6 +387,86 @@ export default function AdminCouponsPage() {
         />
       ) : (
         <>
+          <MobileCardList>
+            {coupons.data.items.map((coupon) => (
+              <AdminCard key={coupon.id}>
+                <AdminCardHeader
+                  title={coupon.code}
+                  badge={
+                    <span
+                      className={cn(
+                        "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium",
+                        coupon.is_active
+                          ? "border-green-200 bg-green-50 text-green-900"
+                          : "border-red-200 bg-red-50 text-red-900",
+                      )}
+                    >
+                      {coupon.is_active ? "Active" : "Inactive"}
+                    </span>
+                  }
+                />
+                <AdminCardRow label="Discount">
+                  {coupon.discount_type === "percentage"
+                    ? `${coupon.discount_value}% off`
+                    : `${formatUsd(coupon.discount_value)} off`}
+                </AdminCardRow>
+                {coupon.minimum_order_amount !== null && (
+                  <AdminCardRow label="Min. order">
+                    {formatUsd(coupon.minimum_order_amount)}
+                  </AdminCardRow>
+                )}
+                <AdminCardRow label="Used">
+                  {coupon.used_count}
+                  {coupon.usage_limit !== null && ` / ${coupon.usage_limit}`}
+                </AdminCardRow>
+                <AdminCardRow label="Valid until">
+                  {coupon.expires_at
+                    ? new Date(coupon.expires_at).toLocaleDateString()
+                    : "No expiry"}
+                </AdminCardRow>
+                <AdminCardActions>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={coupon.is_active}
+                    aria-label={`${coupon.is_active ? "Deactivate" : "Activate"} coupon ${coupon.code}`}
+                    onClick={() => onToggleActive(coupon)}
+                    className={cn(
+                      "relative h-6 w-11 rounded-full border transition-colors",
+                      coupon.is_active
+                        ? "border-primary bg-primary"
+                        : "border-input bg-muted",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "absolute top-0.5 size-4.5 rounded-full bg-white",
+                        coupon.is_active ? "left-[22px]" : "left-0.5",
+                      )}
+                    />
+                  </button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEditing(coupon);
+                      setCreating(false);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onDelete(coupon)}
+                  >
+                    Delete
+                  </Button>
+                </AdminCardActions>
+              </AdminCard>
+            ))}
+          </MobileCardList>
+          <div className="hidden md:block">
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <table className="w-full text-sm">
               <thead>
@@ -474,6 +561,7 @@ export default function AdminCouponsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
           </div>
           <Pagination meta={coupons.data.pagination} onPage={setPage} />
         </>

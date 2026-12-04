@@ -5,6 +5,13 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AdminDetailSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
@@ -179,6 +186,35 @@ function CustomerDetail({
             </p>
           ) : (
             <>
+              <div className="border-t border-border px-5 py-4 md:hidden">
+                <MobileCardList>
+                  {customer.orders.items.map((order) => (
+                    <AdminCard key={order.id}>
+                      <AdminCardHeader
+                        title={order.order_number}
+                        badge={<OrderStatusBadge status={order.order_status} />}
+                      />
+                      <AdminCardRow label="Date">
+                        {new Date(order.created_at).toLocaleDateString()}
+                      </AdminCardRow>
+                      <AdminCardRow label="Total">
+                        {formatUsd(order.pricing.total)}
+                      </AdminCardRow>
+                      <AdminCardRow label="Payment">
+                        <PaymentStatusBadge status={order.payment_status} />
+                      </AdminCardRow>
+                      <AdminCardActions>
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={`/admin/orders/${order.id}`}>
+                            View order
+                          </Link>
+                        </Button>
+                      </AdminCardActions>
+                    </AdminCard>
+                  ))}
+                </MobileCardList>
+              </div>
+              <div className="hidden md:block">
               <div className="overflow-x-auto border-t border-border">
                 <table className="w-full text-sm">
                   <thead>
@@ -220,6 +256,7 @@ function CustomerDetail({
                     ))}
                   </tbody>
                 </table>
+              </div>
               </div>
               <div className="px-5 py-3">
                 <Pagination meta={customer.orders.pagination} onPage={setOrdersPage} />

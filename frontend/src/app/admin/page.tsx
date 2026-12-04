@@ -13,7 +13,15 @@ import {
   YAxis,
 } from "recharts";
 
+import {
+  AdminCard,
+  AdminCardActions,
+  AdminCardHeader,
+  AdminCardRow,
+  MobileCardList,
+} from "@/components/admin/responsive-cards";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Button } from "@/components/ui/button";
 import { AdminOverviewSkeleton } from "@/components/skeletons/admin-skeletons";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/admin/status-badge";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
@@ -214,6 +222,39 @@ export default function AdminOverviewPage() {
                   No orders yet.
                 </p>
               ) : (
+                <>
+                <div className="px-5 py-4 md:hidden">
+                  <MobileCardList>
+                    {data.recent_orders.map((order) => (
+                      <AdminCard key={order.id}>
+                        <AdminCardHeader
+                          title={order.order_number}
+                          badge={
+                            <OrderStatusBadge status={order.order_status} />
+                          }
+                        />
+                        <AdminCardRow label="Customer">
+                          {order.customer_name}
+                        </AdminCardRow>
+                        <AdminCardRow label="Date">
+                          {new Date(order.created_at).toLocaleDateString()}
+                        </AdminCardRow>
+                        <AdminCardRow label="Total">
+                          {formatUsd(order.total)}
+                        </AdminCardRow>
+                        <AdminCardRow label="Payment">
+                          <PaymentStatusBadge status={order.payment_status} />
+                        </AdminCardRow>
+                        <AdminCardActions>
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/admin/orders/${order.id}`}>View</Link>
+                          </Button>
+                        </AdminCardActions>
+                      </AdminCard>
+                    ))}
+                  </MobileCardList>
+                </div>
+                <div className="hidden md:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
@@ -254,6 +295,8 @@ export default function AdminOverviewPage() {
                     </tbody>
                   </table>
                 </div>
+                </div>
+                </>
               )}
             </section>
 
