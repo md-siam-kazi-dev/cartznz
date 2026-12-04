@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { OrderRowsSkeleton } from "@/components/skeletons/commerce-skeletons";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { formatUsd } from "@/lib/utils";
@@ -63,7 +64,9 @@ export default function AccountOverviewPage() {
             <Link href="/account/orders">View all</Link>
           </Button>
         </div>
-        {recent.length === 0 ? (
+        {ordersQuery.isLoading ? (
+          <OrderRowsSkeleton rows={3} />
+        ) : recent.length === 0 ? (
           <EmptyState
             title="No orders yet"
             description="When you place an order it will show up here."

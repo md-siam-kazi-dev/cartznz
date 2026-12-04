@@ -14,6 +14,11 @@ import {
 } from "recharts";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import {
+  ChartBlockSkeleton,
+  KpiRowSkeleton,
+  TableSkeleton,
+} from "@/components/skeletons/admin-skeletons";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
 import { cn, formatUsd } from "@/lib/utils";
 import {
@@ -194,7 +199,13 @@ function SalesSection({ range }: { range: RangeParams }) {
       </div>
 
       {sales.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading sales report…</p>
+        <>
+          <KpiRowSkeleton
+            count={6}
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          />
+          <ChartBlockSkeleton />
+        </>
       ) : sales.isError ? (
         <SectionError error={sales.error} />
       ) : data ? (
@@ -353,7 +364,7 @@ function ProductsSection({ range }: { range: RangeParams }) {
         <ExportButton type="products" range={range} label="Export products CSV" />
       </div>
       {products.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading product report…</p>
+        <TableSkeleton rows={6} cols={6} />
       ) : products.isError ? (
         <SectionError error={products.error} />
       ) : items.length === 0 ? (
@@ -442,7 +453,10 @@ function CustomersSection({ range }: { range: RangeParams }) {
         <ExportButton type="customers" range={range} label="Export customers CSV" />
       </div>
       {customers.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading customer report…</p>
+        <>
+          <KpiRowSkeleton count={7} />
+          <TableSkeleton rows={5} cols={4} />
+        </>
       ) : customers.isError ? (
         <SectionError error={customers.error} />
       ) : data ? (
@@ -514,7 +528,13 @@ function InventorySection() {
   return (
     <div className="flex flex-col gap-6">
       {inventory.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading inventory report…</p>
+        <>
+          <KpiRowSkeleton
+            count={6}
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          />
+          <TableSkeleton rows={5} cols={4} />
+        </>
       ) : inventory.isError ? (
         <SectionError error={inventory.error} />
       ) : data ? (
@@ -586,7 +606,7 @@ function CouponsSection({ range }: { range: RangeParams }) {
   return (
     <div className="flex flex-col gap-4">
       {coupons.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading coupon report…</p>
+        <TableSkeleton rows={6} cols={5} />
       ) : coupons.isError ? (
         <SectionError error={coupons.error} />
       ) : data ? (

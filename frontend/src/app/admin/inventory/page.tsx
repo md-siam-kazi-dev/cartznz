@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/admin/pagination";
 import { StockStatusBadge } from "@/components/admin/status-badge";
@@ -182,7 +183,7 @@ export default function AdminInventoryPage() {
       </div>
 
       {inventory.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading inventory…</p>
+        <TableSkeleton rows={8} cols={8} />
       ) : inventory.isError ? (
         <EmptyState
           title="Could not load inventory"
@@ -284,9 +285,7 @@ export default function AdminInventoryPage() {
             </Button>
           </div>
           {movements.isPending ? (
-            <p className="px-5 py-6 text-sm text-muted-foreground">
-              Loading movements…
-            </p>
+            <TableSkeleton rows={4} cols={4} className="rounded-none border-0" />
           ) : movements.isError ? (
             <p className="px-5 py-6 text-sm text-muted-foreground">
               {adminErrorMessage(movements.error)}

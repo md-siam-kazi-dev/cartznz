@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { OrderRowsSkeleton } from "@/components/skeletons/commerce-skeletons";
 import { Button } from "@/components/ui/button";
 import { formatUsd } from "@/lib/utils";
 import { orderService } from "@/services/order.service";
@@ -20,7 +21,7 @@ export default function AccountOrdersPage() {
     <div className="flex flex-col gap-5">
       <h2 className="text-2xl font-semibold tracking-tight">Orders</h2>
       {query.isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading orders…</p>
+        <OrderRowsSkeleton rows={5} />
       ) : orders.length === 0 ? (
         <EmptyState
           title="No orders yet"

@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Footer } from "@/components/storefront/footer";
 import { Header } from "@/components/storefront/header";
 import { Button } from "@/components/ui/button";
+import { HomeCatalogSkeleton } from "@/components/skeletons/product-skeletons";
 import { ProductGrid } from "@/features/products/components/product-grid";
 import { categoryService } from "@/services/category.service";
 import { productService } from "@/services/product.service";
@@ -191,13 +192,7 @@ export default function Home() {
           </Container>
         </section>
 
-        <Suspense
-          fallback={
-            <Container className="py-10">
-              <p className="text-sm text-muted-foreground">Loading the catalog…</p>
-            </Container>
-          }
-        >
+        <Suspense fallback={<HomeCatalogSkeleton />}>
           <CatalogSections />
         </Suspense>
 

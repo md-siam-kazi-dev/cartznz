@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
+import { AddressOptionsSkeleton } from "@/components/skeletons/commerce-skeletons";
 import { Button } from "@/components/ui/button";
 import { AddressForm } from "@/features/account/components/address-form";
 import { StripePaymentForm } from "@/features/checkout/components/stripe-payment-form";
@@ -141,7 +142,7 @@ export default function CheckoutPage() {
           <section className="rounded-xl border border-border p-5">
             <h2 className="mb-4 text-lg font-semibold">Delivery address</h2>
             {addressesQuery.isLoading ? (
-              <p className="text-sm text-muted-foreground">Loading addresses…</p>
+              <AddressOptionsSkeleton />
             ) : (
               <div className="flex flex-col gap-3">
                 {addresses.map((address) => (

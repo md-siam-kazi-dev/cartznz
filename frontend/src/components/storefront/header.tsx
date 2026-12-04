@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Container } from "@/components/shared/container";
 import { SearchBox } from "@/components/storefront/search-box";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { authService } from "@/services/auth.service";
 import { useCart } from "@/hooks/use-cart";
@@ -50,8 +51,15 @@ export function Header() {
           <SearchBox />
         </Suspense>
         <nav className="ml-auto flex shrink-0 items-center gap-4">
-          {!isLoading &&
-            (user ? (
+          {isLoading ? (
+            <>
+              {/* Quiet placeholder while the session resolves, sized
+                  like the account link + button it precedes so the
+                  header does not shift when the user arrives. */}
+              <Skeleton className="hidden h-4 w-20 sm:block" />
+              <Skeleton className="h-9 w-20" />
+            </>
+          ) : user ? (
               <>
                 <Link
                   href="/account"
@@ -75,7 +83,7 @@ export function Header() {
                   <Link href="/register">Register</Link>
                 </Button>
               </>
-            ))}
+            )}
           <Link
             href="/wishlist"
             className="relative inline-flex items-center gap-2 text-sm font-medium"

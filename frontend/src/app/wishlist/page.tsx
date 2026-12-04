@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PriceDisplay } from "@/components/shared/price-display";
+import { WishlistGridSkeleton } from "@/components/skeletons/product-skeletons";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useWishlist } from "@/hooks/use-wishlist";
@@ -36,7 +37,9 @@ export default function WishlistPage() {
     <Container className="py-10">
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">Wishlist</h1>
 
-      {!userLoading && !user ? (
+      {userLoading || wishlist.isLoading ? (
+        <WishlistGridSkeleton count={4} />
+      ) : !user ? (
         <EmptyState
           title="Sign in to see your wishlist"
           description="Your saved products live on your account and follow you across devices."

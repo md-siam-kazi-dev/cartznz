@@ -7,6 +7,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
 import { formatUsd } from "@/lib/utils";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
@@ -105,7 +106,7 @@ export default function AdminProductsPage() {
       </div>
 
       {products.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading products…</p>
+        <TableSkeleton rows={8} cols={6} />
       ) : products.isError ? (
         <EmptyState
           title="Could not load products"

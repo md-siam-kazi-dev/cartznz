@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Pagination } from "@/components/admin/pagination";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
 import { formatUsd } from "@/lib/utils";
@@ -62,7 +63,7 @@ export default function AdminCustomersPage() {
       </div>
 
       {customers.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading customers…</p>
+        <TableSkeleton rows={8} cols={5} />
       ) : customers.isError ? (
         <EmptyState
           title="Could not load customers"

@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 
 import { Container } from "@/components/shared/container";
+import { ConfirmationSkeleton } from "@/components/skeletons/commerce-skeletons";
 import { Button } from "@/components/ui/button";
 import { formatUsd } from "@/lib/utils";
 import { orderService } from "@/services/order.service";
@@ -38,7 +39,7 @@ function ConfirmationInner() {
     );
   }
   if (query.isLoading || !order) {
-    return <p className="text-sm text-muted-foreground">Loading your order…</p>;
+    return <ConfirmationSkeleton />;
   }
 
   const paid = order.payment_status === "paid";
@@ -100,9 +101,7 @@ function ConfirmationInner() {
 export default function CheckoutConfirmationPage() {
   return (
     <Container className="py-16">
-      <Suspense
-        fallback={<p className="text-sm text-muted-foreground">Loading…</p>}
-      >
+      <Suspense fallback={<ConfirmationSkeleton />}>
         <ConfirmationInner />
       </Suspense>
     </Container>

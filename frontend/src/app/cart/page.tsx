@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PriceDisplay } from "@/components/shared/price-display";
+import { CartSkeleton } from "@/components/skeletons/commerce-skeletons";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/hooks/use-cart";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -77,7 +78,9 @@ export default function CartPage() {
     <Container className="py-10">
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">Shopping cart</h1>
 
-      {cart.items.length === 0 ? (
+      {cart.isLoading ? (
+        <CartSkeleton />
+      ) : cart.items.length === 0 ? (
         <EmptyState
           title="Your cart is empty"
           description="Browse the catalog and add something you like."

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { AdminDetailSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/admin/pagination";
 import {
@@ -23,9 +24,7 @@ export default function AdminCustomerDetailPage({
 }) {
   return (
     <Suspense
-      fallback={
-        <p className="text-sm text-muted-foreground">Loading customer…</p>
-      }
+      fallback={<AdminDetailSkeleton />}
     >
       <CustomerDetail params={params} />
     </Suspense>
@@ -69,7 +68,7 @@ function CustomerDetail({
   }
 
   if (customerQuery.isPending) {
-    return <p className="text-sm text-muted-foreground">Loading customer…</p>;
+    return <AdminDetailSkeleton />;
   }
   if (customerQuery.isError || !customer) {
     return (

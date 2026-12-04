@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
 import { ApiError } from "@/lib/api-error";
@@ -212,7 +213,7 @@ export default function AdminCategoriesPage() {
       </form>
 
       {categories.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading categories…</p>
+        <TableSkeleton rows={8} cols={6} />
       ) : categories.isError ? (
         <EmptyState
           title="Could not load categories"

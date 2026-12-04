@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ProductsListingSkeleton } from "@/components/skeletons/product-skeletons";
 import { Footer } from "@/components/storefront/footer";
 import { Header } from "@/components/storefront/header";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,7 @@ export default function ProductsPage({
         <Suspense
           fallback={
             <Container className="py-8">
-              <p className="text-sm text-muted-foreground">Loading products…</p>
+              <ProductsListingSkeleton />
             </Container>
           }
         >

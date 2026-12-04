@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { TableSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Pagination } from "@/components/admin/pagination";
 import {
   OrderStatusBadge,
@@ -129,7 +130,7 @@ export default function AdminOrdersPage() {
       </div>
 
       {orders.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading orders…</p>
+        <TableSkeleton rows={8} cols={7} />
       ) : orders.isError ? (
         <EmptyState
           title="Could not load orders"

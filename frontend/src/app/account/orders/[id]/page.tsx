@@ -4,6 +4,7 @@ import { Suspense, use } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { OrderDetailSkeleton } from "@/components/skeletons/commerce-skeletons";
 import { Button } from "@/components/ui/button";
 import { formatUsd } from "@/lib/utils";
 import { ApiError } from "@/lib/api-error";
@@ -15,7 +16,7 @@ export default function AccountOrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading order…</p>}>
+    <Suspense fallback={<OrderDetailSkeleton />}>
       <OrderDetailInner params={params} />
     </Suspense>
   );
@@ -52,7 +53,7 @@ function OrderDetailInner({
   }
 
   if (query.isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading order…</p>;
+    return <OrderDetailSkeleton />;
   }
   if (!order) {
     return (

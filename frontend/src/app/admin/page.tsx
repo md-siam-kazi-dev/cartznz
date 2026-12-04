@@ -14,6 +14,7 @@ import {
 } from "recharts";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { AdminOverviewSkeleton } from "@/components/skeletons/admin-skeletons";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/admin/status-badge";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
 import { formatUsd } from "@/lib/utils";
@@ -91,7 +92,7 @@ export default function AdminOverviewPage() {
       </div>
 
       {overview.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading dashboard…</p>
+        <AdminOverviewSkeleton />
       ) : overview.isError ? (
         <EmptyState
           title="Could not load the dashboard"

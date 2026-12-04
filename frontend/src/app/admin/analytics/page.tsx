@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { AnalyticsClient } from "./analytics-client";
+import { AnalyticsSkeleton } from "@/components/skeletons/admin-skeletons";
 
 /**
  * The analytics client computes its default date range from the
@@ -10,9 +11,7 @@ import { AnalyticsClient } from "./analytics-client";
 export default function AdminAnalyticsPage() {
   return (
     <Suspense
-      fallback={
-        <p className="text-sm text-muted-foreground">Loading analytics…</p>
-      }
+      fallback={<AnalyticsSkeleton />}
     >
       <AnalyticsClient />
     </Suspense>

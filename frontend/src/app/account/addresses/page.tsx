@@ -6,6 +6,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { AddressGridSkeleton } from "@/components/skeletons/commerce-skeletons";
 import { Button } from "@/components/ui/button";
 import {
   AddressForm,
@@ -105,7 +106,7 @@ export default function AccountAddressesPage() {
       )}
 
       {query.isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading addresses…</p>
+        <AddressGridSkeleton />
       ) : addresses.length === 0 && editing === null ? (
         <EmptyState
           title="No addresses yet"

@@ -7,6 +7,8 @@ import { BadgeCheck, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { ReviewsSkeleton } from "@/components/skeletons/product-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { ApiError } from "@/lib/api-error";
 import { reviewService, type ReviewInput } from "@/services/review.service";
@@ -250,7 +252,7 @@ export function ProductReviews({ productId }: { productId: string }) {
   return (
     <div>
       {list.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading reviews…</p>
+        <ReviewsSkeleton />
       ) : list.isError ? (
         <p className="text-sm text-muted-foreground">
           Reviews could not be loaded right now.
@@ -342,7 +344,7 @@ export function ProductReviews({ productId }: { productId: string }) {
             order has been delivered.
           </p>
         ) : eligibility.isPending ? (
-          <p className="text-sm text-muted-foreground">Checking review eligibility…</p>
+          <Skeleton className="h-4 w-64" />
         ) : myReview ? (
           <div>
             <h3 className="font-semibold">Your review</h3>

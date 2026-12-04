@@ -6,6 +6,7 @@ import { BadgeCheck, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReviewListSkeleton } from "@/components/skeletons/admin-skeletons";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/admin/pagination";
 import { ReviewStatusBadge } from "@/components/admin/status-badge";
@@ -241,7 +242,7 @@ export default function AdminReviewsPage() {
       </div>
 
       {reviews.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading reviews…</p>
+        <ReviewListSkeleton rows={3} />
       ) : reviews.isError ? (
         <EmptyState
           title="Could not load reviews"
