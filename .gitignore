@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Next.js
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+frontend/.turbo/
+
+# Rust
+backend/target/
+backend/debug/
+
+# Environment (keep the examples, never the real files)
+.env
+.env.*
+!.env.example
+*.local
+
+# Local file storage (development image uploads)
+backend/uploads/
+
+# Test artifacts
+coverage/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
+
+# Logs
+*.log
+npm-debug.log*
+logs/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swo
+*.swp
+
+# Deployment
+.vercel/
+.dist/
