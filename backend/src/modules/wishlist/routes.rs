@@ -70,6 +70,6 @@ async fn move_to_cart(
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/wishlist", get(get_wishlist).post(add))
-        .route("/wishlist/:productId", axum::routing::delete(remove))
-        .route("/wishlist/:productId/move-to-cart", post(move_to_cart))
+        .route("/wishlist/{productId}", axum::routing::delete(remove))
+        .route("/wishlist/{productId}/move-to-cart", post(move_to_cart))
 }

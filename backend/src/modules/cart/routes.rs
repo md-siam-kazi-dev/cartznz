@@ -126,7 +126,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/cart", get(get_cart).delete(clear_cart))
         .route("/cart/items", post(add_item))
-        .route("/cart/items/:itemId", patch(update_item).delete(remove_item))
+        .route("/cart/items/{itemId}", patch(update_item).delete(remove_item))
         .route("/cart/merge", post(merge_cart))
         .route("/cart/coupon", post(apply_coupon).delete(remove_coupon))
 }

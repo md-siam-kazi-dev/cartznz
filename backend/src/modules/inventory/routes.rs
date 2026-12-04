@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{get, post},
     Json, Router,
 };
@@ -7,14 +7,17 @@ use axum::{
 use crate::{
     common::{
         errors::AppResult,
-        responses::{self, ApiResponse},
+        responses::{self, ApiResponse, PaginatedData},
     },
     modules::auth::extractor::AdminUser,
     state::AppState,
 };
 
 use super::{
-    dto::{AdjustInventoryRequest, AdjustInventoryResponse, LowStockEntry},
+    dto::{
+        AdjustInventoryRequest, AdjustInventoryResponse, InventoryListQuery,
+        InventoryMovementResponse, LowStockEntry, MovementsQuery,
+    },
     service::InventoryService,
 };
 
@@ -44,8 +47,34 @@ async fn low_stock(
     ))
 }
 
+async fn list_stock(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<InventoryListQuery>,
+) -> OkJson<Vec<LowStockEntry>> {
+    let service = InventoryService::new(&state.db);
+    Ok(responses::ok(
+        "inventory retrieved",
+        service.list_stock(&query).await?,
+    ))
+}
+
+async fn movements(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<MovementsQuery>,
+) -> OkJson<PaginatedData<InventoryMovementResponse>> {
+    let service = InventoryService::new(&state.db);
+    Ok(responses::ok(
+        "inventory movements retrieved",
+        service.movements(&query).await?,
+    ))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/admin/products/:id/inventory/adjust", post(adjust))
+        .route("/admin/products/{id}/inventory/adjust", post(adjust))
+        .route("/admin/inventory", get(list_stock))
         .route("/admin/inventory/low-stock", get(low_stock))
+        .route("/admin/inventory/movements", get(movements))
 }

@@ -7,6 +7,7 @@ import { Container } from "@/components/shared/container";
 import { Footer } from "@/components/storefront/footer";
 import { Header } from "@/components/storefront/header";
 import { ProductDetail } from "@/features/products/components/product-detail";
+import { ProductReviews } from "@/features/reviews/components/product-reviews";
 import { ProductGrid } from "@/features/products/components/product-grid";
 import { ApiError } from "@/services/api-client";
 import { productService } from "@/services/product.service";
@@ -159,17 +160,7 @@ async function ProductContent({
 
           <section className="mt-10 max-w-3xl">
             <h2 className="mb-3 text-xl font-semibold">Reviews</h2>
-            {product.rating.count > 0 ? (
-              <p className="text-muted-foreground">
-                Rated {product.rating.average.toFixed(1)} out of 5 from{" "}
-                {product.rating.count}{" "}
-                {product.rating.count === 1 ? "review" : "reviews"}.
-              </p>
-            ) : (
-              <p className="text-muted-foreground">
-                No reviews yet for this product.
-              </p>
-            )}
+            <ProductReviews productId={product.id} />
           </section>
 
           {related.length > 0 && (

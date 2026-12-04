@@ -63,6 +63,26 @@ pub struct AdjustInventoryResponse {
     pub new_quantity: i64,
 }
 
+/// Query for the admin inventory listing (Phase 5): `q` matches
+/// product name or SKU; `low_stock_only` restricts to rows at or
+/// below their threshold.
+#[derive(Debug, Deserialize)]
+pub struct InventoryListQuery {
+    #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default)]
+    pub low_stock_only: bool,
+}
+
+/// Query for the movement-history endpoint (Phase 5).
+#[derive(Debug, Deserialize)]
+pub struct MovementsQuery {
+    #[serde(default, alias = "productId")]
+    pub product_id: Option<String>,
+    #[serde(flatten)]
+    pub pagination: crate::common::pagination::PaginationParams,
+}
+
 /// One row of the low-stock report: a product or a single variant whose
 /// available stock is at or below its configured threshold.
 #[derive(Debug, Clone, Serialize)]

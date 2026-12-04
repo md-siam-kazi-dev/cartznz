@@ -1,4 +1,5 @@
 pub mod addresses;
+pub mod audit;
 pub mod auth;
 pub mod users;
 pub mod products;
@@ -21,6 +22,7 @@ use crate::state::AppState;
 /// All business module routers, merged under /api/v1 by routes::api_router.
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(audit::routes::router())
         .merge(addresses::routes::router())
         .merge(auth::routes::router())
         .merge(users::routes::router())
@@ -36,4 +38,15 @@ pub fn router() -> Router<AppState> {
         .merge(wishlist::routes::router())
         .merge(notifications::routes::router())
         .merge(settings::routes::router())
+}
+
+#[cfg(test)]
+mod tests {
+    /// Building the full router must not panic: this guards against
+    /// conflicting wildcard names and duplicate routes across modules
+    /// (a startup-time failure mode that compilation cannot catch).
+    #[test]
+    fn full_router_builds() {
+        let _router = super::router();
+    }
 }

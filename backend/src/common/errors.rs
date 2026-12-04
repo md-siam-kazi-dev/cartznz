@@ -32,6 +32,10 @@ pub enum AppError {
     PaymentNotConfigured(String),
     #[error("bad request: {0}")]
     BadRequest(String),
+    /// The caller is authenticated but has no delivered purchase of the
+    /// product they tried to review (PRD section 5.8).
+    #[error("not purchased: {0}")]
+    NotPurchased(String),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -51,6 +55,7 @@ impl AppError {
                 StatusCode::NOT_IMPLEMENTED
             }
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
+            Self::NotPurchased(_) => StatusCode::FORBIDDEN,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -68,6 +73,7 @@ impl AppError {
             Self::StorageNotConfigured(_) => "IMAGE_STORAGE_NOT_CONFIGURED",
             Self::PaymentNotConfigured(_) => "PAYMENT_NOT_CONFIGURED",
             Self::BadRequest(_) => "BAD_REQUEST",
+            Self::NotPurchased(_) => "NOT_PURCHASED",
             Self::Database(_) => "DATABASE_ERROR",
             Self::Internal(_) => "INTERNAL_SERVER_ERROR",
         }

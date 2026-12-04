@@ -47,6 +47,84 @@ cargo run          # http://localhost:8080 — GET /health, GET /ready
 
 ## Status
 
+**Phase 5 — Admin dashboard: complete.**
+
+- Backend: dashboard overview (`GET /api/v1/admin/dashboard/overview
+  ?days=30`) — KPIs computed in Rust over orders/payments by pure,
+  unit-tested functions. **Net revenue** = Σ over payments with status
+  paid / partially_refunded / refunded of (amount − refundedAmount);
+  total orders excludes cancelled; units sold and best sellers come
+  from paid or partially-refunded orders; average order value = net
+  revenue / paid order count; the revenue series groups payments by
+  creation day (UTC), netting each payment's refunds against its own
+  day, zero-filled over the window. Order management
+  (`/api/v1/admin/orders`): search (order number, customer
+  name/email/phone), status/payment/date filters, detail with payment
+  records (Stripe PaymentIntent ids, refund state) and
+  `allowedTransitions` computed from the ARCHITECTURE.md §8.1 state
+  machine so the UI never hardcodes it; status updates enforce the
+  machine (invalid → 422 with the allowed transitions listed);
+  cancelling an unpaid order releases reservations and restores the
+  coupon, while cancelling a PAID order is rejected with 409 pointing
+  at the refund endpoint (money first); shipped accepts tracking info,
+  delivered stamps `shipping.deliveredAt`; internal notes via
+  `PATCH /admin/orders/:id/notes`. **Refunds**
+  (`POST /api/v1/admin/orders/:id/refund`): issued through Stripe
+  against the order's paid payment (501 `PAYMENT_NOT_CONFIGURED` with
+  no state change when Stripe is unset); `amountCents` defaults to the
+  full remaining amount, over-refunds and refunds of fully-refunded
+  payments return 422; the payment records `refundedAmount` + refund
+  ids and its status becomes refunded / partially_refunded.
+  **Refund/order-status semantics:** `refunded` is reachable only via
+  this flow — a full refund moves a delivered/returned order to
+  `refunded`, and a not-yet-delivered order to `cancelled` with a
+  "refunded" timeline note; partial refunds never change the order
+  status. `restock: true` returns sold items to stock (movement type
+  `return`) and is accepted only on a full refund. Customers
+  (`/api/v1/admin/customers`): search/filter, per-customer order
+  counts + total spent, detail with paginated order history and
+  address count; block/unblock (`PATCH /admin/customers/:id/status`)
+  sets `isActive` and revokes all refresh tokens; admins cannot block
+  themselves or another admin (422). Reviews (full module):
+  verified-purchase only — a DELIVERED order containing the product is
+  required (403 `NOT_PURCHASED`), one review per user per product
+  (409), new/edited reviews re-enter moderation as `pending`, public
+  listing shows approved reviews only with a rating summary, and the
+  product's stored `rating` is recomputed on every moderation change;
+  `GET /products/:id/reviews/eligibility` powers the product-page UX;
+  admins moderate (`/api/v1/admin/reviews`) and post clearly-marked
+  store replies. Coupons: full admin CRUD (`/api/v1/admin/coupons`)
+  reusing the Phase 4 application rules — codes stored uppercase and
+  unique (409), percentage 1–100 / fixed cents > 0, max-discount cap
+  for percentage coupons only, `expiresAt` after `startsAt`; delete is
+  blocked with 409 once `usedCount > 0` (deactivate instead).
+  Inventory: `GET /api/v1/admin/inventory` (all stock rows, search +
+  low-stock filter) and `GET /api/v1/admin/inventory/movements`
+  (history). Every admin mutation above writes an append-only
+  `audit_logs` entry (DATABASE.md §17). New indexes: reviews
+  {productId, status, createdAt} + unique {productId, userId},
+  coupons.code unique, audit_logs {actorId, createdAt} +
+  {entityType, entityId}.
+- Frontend: admin shell (DESIGN.md §14) — sectioned sidebar
+  (Overview; Products/Categories/Inventory; Orders/Customers/Reviews/
+  Coupons; Analytics and Store Settings shown disabled as Phase 6/7),
+  header with admin name + back-to-store, mobile drawer. Overview page
+  with 4 primary + 4 secondary KPI cards, a recharts revenue chart
+  with an accessible text summary, recent orders, best sellers and
+  low-stock alerts. New pages: `/admin/inventory` (full stock table,
+  adjust dialog, movement history), `/admin/orders` +
+  `/admin/orders/[id]` (state-machine-driven status control, tracking
+  form, refund dialog, internal notes, timeline), `/admin/customers`
+  + detail (totals, order history, block/unblock with confirmation),
+  `/admin/reviews` (moderation queue with status tabs, store-reply
+  editor), `/admin/coupons` (RHF + Zod form mirroring backend rules,
+  active toggle, guarded delete). The product detail page now has a
+  real reviews section: summary + distribution bars, verified badges,
+  store replies, and an eligibility-driven write/edit form. Styling
+  follows the DESIGN.md tokens — neutral palette, borders over
+  shadows, tabular numerals, text-labelled status badges — with no
+  gradients or decorative chartjunk.
+
 **Phase 4 — Shopping system: complete.**
 
 - Backend: address book (`/api/v1/addresses`, strictly own addresses,
@@ -125,20 +203,22 @@ rotation, Argon2id, RBAC, `seed_admin`). **Phase 1 — Foundation:
 complete.**
 
 Verification: backend `cargo build` passes and `cargo test` passes
-(64 unit tests — the 35 through Phase 3 plus pricing math (discount
-caps, fixed-vs-percentage coupons, free-shipping edge at exactly
-7500), coupon rule validation, cart stock validation, order
-cancel-eligibility and order-number formatting, reservation
-availability math, idempotency-key requirement, and Stripe webhook
-signature verification with correctly-signed, tampered and expired
-payloads; all DB-free by design); frontend `npm run lint` passes and
-`npm run build` passes (24 routes, including `/cart`, `/wishlist`,
-`/account/*`, `/checkout` and `/checkout/confirmation`). MongoDB AND
-Stripe were not live on the build VM (no Docker/mongod there, and no
-Stripe keys), so checkout and webhook flows are verified by unit
-tests (including signature verification) and builds — not live
-end-to-end runs. Live catalog flows against a real database also
-remain untested for the same reason.
+(89 unit tests — the 64 through Phase 4 plus the Phase 5 additions:
+the order status state machine, refund amount math + eligibility +
+full-refund order-status mapping, coupon definition validation,
+review rating summaries, dashboard KPI math over fixtures, and a
+full-router construction test; all DB-free by design). That router
+test caught a real pre-existing bug: every module since Phase 1 used
+axum 0.7-style `:id` route parameters, but axum 0.8 requires `{id}`
+and panics at startup — all route paths were converted to the
+`{param}` syntax and the merged router now builds cleanly.
+Frontend `npm run lint` passes and `npm run build` passes
+(31 routes, including the new `/admin` overview, `/admin/orders`,
+`/admin/customers`, `/admin/inventory`, `/admin/reviews` and
+`/admin/coupons`). MongoDB AND Stripe were not live on the build VM
+(no Docker/mongod there, and no Stripe keys), so admin flows,
+refund calls and review eligibility are verified by unit tests and
+builds — not live end-to-end runs. Live flows against a real
+database remain untested for the same reason.
 
-Next: Phase 5 — Admin dashboard (overview, order management, customer
-management, review moderation, coupon management).
+Next: Phase 6 — Analytics.

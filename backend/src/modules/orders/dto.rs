@@ -173,3 +173,169 @@ pub struct TrackingResponse {
     pub payment_status: String,
     pub timeline: Vec<StatusHistoryResponse>,
 }
+
+// ---------------------------------------------------------------------------
+// Admin (Phase 5)
+// ---------------------------------------------------------------------------
+
+/// Customer identity attached to admin order views.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminCustomerSummary {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    pub created_at: String,
+}
+
+/// One payment record as shown to admins, including the Stripe
+/// PaymentIntent id and refund state.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminPaymentResponse {
+    pub id: String,
+    pub provider: String,
+    pub payment_method: String,
+    pub provider_transaction_id: Option<String>,
+    pub amount: i64,
+    pub refunded_amount: i64,
+    pub refund_ids: Vec<String>,
+    pub currency: String,
+    pub status: String,
+    pub paid_at: Option<String>,
+    pub created_at: String,
+}
+
+impl From<&crate::modules::payments::model::Payment> for AdminPaymentResponse {
+    fn from(p: &crate::modules::payments::model::Payment) -> Self {
+        Self {
+            id: p.id.map(|id| id.to_hex()).unwrap_or_default(),
+            provider: p.provider.clone(),
+            payment_method: p.payment_method.clone(),
+            provider_transaction_id: p.provider_transaction_id.clone(),
+            amount: p.amount,
+            refunded_amount: p.refunded_amount,
+            refund_ids: p.refund_ids.clone(),
+            currency: p.currency.clone(),
+            status: p.status.clone(),
+            paid_at: p.paid_at.map(rfc3339),
+            created_at: rfc3339(p.created_at),
+        }
+    }
+}
+
+/// Admin order list row: the customer-facing order shape plus who
+/// placed it.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminOrderListItem {
+    #[serde(flatten)]
+    pub order: OrderResponse,
+    pub user_id: String,
+    pub customer_name: String,
+    pub customer_email: String,
+}
+
+/// Shipping/tracking info with string dates (the raw model uses BSON
+/// datetimes, which do not serialize to plain JSON strings).
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminShippingResponse {
+    pub provider: Option<String>,
+    pub tracking_number: Option<String>,
+    pub tracking_url: Option<String>,
+    pub shipped_at: Option<String>,
+    pub delivered_at: Option<String>,
+}
+
+impl From<&super::model::ShippingInfo> for AdminShippingResponse {
+    fn from(s: &super::model::ShippingInfo) -> Self {
+        Self {
+            provider: s.provider.clone(),
+            tracking_number: s.tracking_number.clone(),
+            tracking_url: s.tracking_url.clone(),
+            shipped_at: s.shipped_at.map(rfc3339),
+            delivered_at: s.delivered_at.map(rfc3339),
+        }
+    }
+}
+
+/// Admin order detail: everything on the order (including the
+/// internal note and shipping/tracking info customers don't see in
+/// this shape), the customer, its payment records, and the status
+/// transitions the state machine currently allows — so the admin UI
+/// never hardcodes the machine.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminOrderDetailResponse {
+    #[serde(flatten)]
+    pub order: OrderResponse,
+    pub user_id: String,
+    pub admin_note: Option<String>,
+    pub shipping: AdminShippingResponse,
+    pub customer: AdminCustomerSummary,
+    pub payments: Vec<AdminPaymentResponse>,
+    pub allowed_transitions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AdminOrderQuery {
+    #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default, alias = "orderStatus")]
+    pub order_status: Option<String>,
+    #[serde(default, alias = "paymentStatus")]
+    pub payment_status: Option<String>,
+    /// ISO date (`2026-12-01`) or datetime; inclusive lower bound on
+    /// `createdAt`.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// ISO date or datetime; a date-only value means the whole day.
+    #[serde(default)]
+    pub to: Option<String>,
+    #[serde(flatten)]
+    pub pagination: crate::common::pagination::PaginationParams,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TrackingInput {
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default, alias = "trackingNumber")]
+    pub tracking_number: Option<String>,
+    #[serde(default, alias = "trackingUrl")]
+    pub tracking_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateOrderStatusRequest {
+    pub status: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub tracking: Option<TrackingInput>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateOrderNotesRequest {
+    #[serde(default, alias = "adminNote")]
+    pub admin_note: Option<String>,
+}
+
+/// Refund request (Phase 5). All amounts are integer USD cents.
+/// `amount_cents` omitted means "refund the full remaining amount".
+#[derive(Debug, Clone, Deserialize)]
+pub struct RefundOrderRequest {
+    #[serde(default, alias = "amountCents")]
+    pub amount_cents: Option<i64>,
+    #[serde(default)]
+    pub restock: bool,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RefundOrderResponse {
+    pub order: OrderResponse,
+    pub payment: AdminPaymentResponse,
+    /// The amount refunded by this call, in cents.
+    pub refunded_cents: i64,
+    /// Stripe refund id (`re_...`).
+    pub refund_id: String,
+}

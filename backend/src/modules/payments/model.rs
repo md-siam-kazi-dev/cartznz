@@ -26,6 +26,13 @@ pub struct Payment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_transaction_id: Option<String>,
     pub amount: i64,
+    /// Total refunded so far, in cents (Phase 5 admin refunds). The
+    /// refundable remainder is `amount - refunded_amount`.
+    #[serde(default)]
+    pub refunded_amount: i64,
+    /// Stripe refund ids (`re_...`) in the order they were issued.
+    #[serde(default)]
+    pub refund_ids: Vec<String>,
     #[serde(default = "default_currency")]
     pub currency: String,
     pub status: String,

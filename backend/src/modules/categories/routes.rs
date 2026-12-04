@@ -85,7 +85,7 @@ async fn remove(
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/categories", get(list_public))
-        .route("/categories/:slug", get(get_by_slug))
+        .route("/categories/{slug}", get(get_by_slug))
         .route("/admin/categories", get(list_admin).post(create))
-        .route("/admin/categories/:id", patch(update).delete(remove))
+        .route("/admin/categories/{id}", patch(update).delete(remove))
 }

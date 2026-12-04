@@ -112,4 +112,34 @@ impl ProductRepository {
     pub async fn count_all(&self) -> AppResult<u64> {
         Ok(self.collection.count_documents(doc! {}).await?)
     }
+
+    pub async fn count_by_status(&self, status: &str) -> AppResult<u64> {
+        Ok(self
+            .collection
+            .count_documents(doc! { "status": status })
+            .await?)
+    }
+
+    /// Store the denormalized rating summary maintained by the
+    /// reviews module (Phase 5).
+    pub async fn update_rating(
+        &self,
+        id: ObjectId,
+        average: f64,
+        count: i64,
+    ) -> AppResult<()> {
+        self.collection
+            .update_one(
+                doc! { "_id": id },
+                doc! {
+                    "$set": {
+                        "rating.average": average,
+                        "rating.count": count,
+                        "updatedAt": mongodb::bson::DateTime::now(),
+                    }
+                },
+            )
+            .await?;
+        Ok(())
+    }
 }

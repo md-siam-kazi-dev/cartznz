@@ -28,6 +28,49 @@ impl CouponRepository {
             .await?)
     }
 
+    // --- Admin CRUD (Phase 5) ---
+
+    pub async fn insert(&self, coupon: &Coupon) -> AppResult<ObjectId> {
+        let result = self.coupons.insert_one(coupon).await?;
+        result.inserted_id.as_object_id().ok_or_else(|| {
+            crate::common::errors::AppError::Internal("missing inserted id".into())
+        })
+    }
+
+    pub async fn find_by_id(&self, id: ObjectId) -> AppResult<Option<Coupon>> {
+        Ok(self.coupons.find_one(doc! { "_id": id }).await?)
+    }
+
+    pub async fn list_admin(
+        &self,
+        filter: mongodb::bson::Document,
+        skip: u64,
+        limit: u64,
+    ) -> AppResult<(Vec<Coupon>, u64)> {
+        use futures_util::TryStreamExt;
+        use mongodb::options::FindOptions;
+        let total = self.coupons.count_documents(filter.clone()).await?;
+        let options = FindOptions::builder()
+            .sort(doc! { "createdAt": -1 })
+            .skip(skip)
+            .limit(limit as i64)
+            .build();
+        let cursor = self.coupons.find(filter).with_options(options).await?;
+        let items: Vec<Coupon> = cursor.try_collect().await?;
+        Ok((items, total))
+    }
+
+    pub async fn replace(&self, coupon: &Coupon) -> AppResult<()> {
+        let id = coupon.id.unwrap_or_default();
+        self.coupons.replace_one(doc! { "_id": id }, coupon).await?;
+        Ok(())
+    }
+
+    pub async fn delete(&self, id: ObjectId) -> AppResult<()> {
+        self.coupons.delete_one(doc! { "_id": id }).await?;
+        Ok(())
+    }
+
     pub async fn count_user_redemptions(
         &self,
         coupon_id: ObjectId,

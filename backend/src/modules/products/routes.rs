@@ -170,16 +170,16 @@ pub fn router() -> Router<AppState> {
         .route("/products", get(list_public))
         .route("/products/featured", get(featured))
         .route("/products/best-selling", get(best_selling))
-        .route("/products/:slug", get(get_by_slug))
-        .route("/products/:slug/related", get(related))
+        .route("/products/{slug}", get(get_by_slug))
+        .route("/products/{slug}/related", get(related))
         .route("/admin/products", get(list_admin).post(create))
         .route(
             "/admin/products/images/upload-signature",
             post(upload_signature),
         )
         .route(
-            "/admin/products/:id",
+            "/admin/products/{id}",
             get(get_admin).patch(update).delete(archive),
         )
-        .route("/admin/products/:id/status", patch(set_status))
+        .route("/admin/products/{id}/status", patch(set_status))
 }

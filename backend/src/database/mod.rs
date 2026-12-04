@@ -342,5 +342,63 @@ pub async fn init_indexes(db: &Database) -> anyhow::Result<()> {
         .await
         .context("password_reset_tokens.expiresAt TTL index")?;
 
+    // --- Reviews, coupons, audit logs (Phase 5) ---
+    // DATABASE.md sections 13, 14, 17 and 22.
+    let reviews = db.collection::<mongodb::bson::Document>("reviews");
+    reviews
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "productId": 1, "status": 1, "createdAt": -1 })
+                .build(),
+        )
+        .await
+        .context("reviews.product_status_created index")?;
+    reviews
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "productId": 1, "userId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("reviews.product_user unique index")?;
+
+    let coupons = db.collection::<mongodb::bson::Document>("coupons");
+    coupons
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "code": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("coupons.code unique index")?;
+
+    let audit_logs = db.collection::<mongodb::bson::Document>("audit_logs");
+    audit_logs
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "actorId": 1, "createdAt": -1 })
+                .build(),
+        )
+        .await
+        .context("audit_logs.actor_created index")?;
+    audit_logs
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "entityType": 1, "entityId": 1 })
+                .build(),
+        )
+        .await
+        .context("audit_logs.entity index")?;
+
     Ok(())
 }

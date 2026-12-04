@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
-    routing::{get, post},
+    routing::{get, patch, post},
     Json, Router,
 };
 
@@ -11,14 +11,17 @@ use crate::{
         pagination::PaginationParams,
         responses::{self, ApiResponse, PaginatedData},
     },
-    modules::auth::extractor::AuthUser,
+    modules::auth::extractor::{AdminUser, AuthUser},
     state::AppState,
 };
 
 use super::{
+    admin::AdminOrderService,
     dto::{
-        CreateOrderRequest, CreateOrderResponse, OrderResponse, PreviewOrderRequest,
-        PreviewOrderResponse, TrackingResponse,
+        AdminOrderDetailResponse, AdminOrderListItem, AdminOrderQuery, CreateOrderRequest,
+        CreateOrderResponse, OrderResponse, PreviewOrderRequest, PreviewOrderResponse,
+        RefundOrderRequest, RefundOrderResponse, TrackingResponse, UpdateOrderNotesRequest,
+        UpdateOrderStatusRequest,
     },
     service::{require_idempotency_key, OrderService},
 };
@@ -113,11 +116,83 @@ async fn cancel(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// Admin (Phase 5)
+// ---------------------------------------------------------------------------
+
+async fn admin_list(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<AdminOrderQuery>,
+) -> OkJson<PaginatedData<AdminOrderListItem>> {
+    let service = AdminOrderService::new(&state.db, state.config.clone());
+    Ok(responses::ok(
+        "orders retrieved",
+        service.list(&query).await?,
+    ))
+}
+
+async fn admin_get(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> OkJson<AdminOrderDetailResponse> {
+    let service = AdminOrderService::new(&state.db, state.config.clone());
+    Ok(responses::ok(
+        "order retrieved",
+        service.get_detail(&id).await?,
+    ))
+}
+
+async fn admin_status(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<UpdateOrderStatusRequest>,
+) -> OkJson<AdminOrderDetailResponse> {
+    let service = AdminOrderService::new(&state.db, state.config.clone());
+    Ok(responses::ok(
+        "order status updated",
+        service.update_status(admin.0.user_id, &id, input).await?,
+    ))
+}
+
+async fn admin_notes(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<UpdateOrderNotesRequest>,
+) -> OkJson<AdminOrderDetailResponse> {
+    let service = AdminOrderService::new(&state.db, state.config.clone());
+    Ok(responses::ok(
+        "order notes updated",
+        service.update_notes(admin.0.user_id, &id, input).await?,
+    ))
+}
+
+async fn admin_refund(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<RefundOrderRequest>,
+) -> OkJson<RefundOrderResponse> {
+    let service = AdminOrderService::new(&state.db, state.config.clone());
+    Ok(responses::ok(
+        "refund issued",
+        service.refund(admin.0.user_id, &id, input).await?,
+    ))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/orders/preview", post(preview))
         .route("/orders", post(create).get(list_mine))
-        .route("/orders/:id", get(get_mine))
-        .route("/orders/:id/tracking", get(tracking))
-        .route("/orders/:id/cancel", post(cancel))
+        .route("/orders/{id}", get(get_mine))
+        .route("/orders/{id}/tracking", get(tracking))
+        .route("/orders/{id}/cancel", post(cancel))
+        .route("/admin/orders", get(admin_list))
+        .route("/admin/orders/{id}", get(admin_get))
+        .route("/admin/orders/{id}/status", patch(admin_status))
+        .route("/admin/orders/{id}/notes", patch(admin_notes))
+        .route("/admin/orders/{id}/refund", post(admin_refund))
 }

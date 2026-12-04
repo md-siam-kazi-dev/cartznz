@@ -69,5 +69,5 @@ async fn remove(
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/addresses", get(list).post(create))
-        .route("/addresses/:id", patch(update).delete(remove))
+        .route("/addresses/{id}", patch(update).delete(remove))
 }

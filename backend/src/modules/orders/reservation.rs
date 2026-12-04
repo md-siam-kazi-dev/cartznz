@@ -37,6 +37,7 @@ const MAX_ATTEMPTS: usize = 5;
 pub const MOVEMENT_RESERVATION: &str = "reservation";
 pub const MOVEMENT_RESERVATION_RELEASE: &str = "reservation_release";
 pub const MOVEMENT_SALE: &str = "sale";
+pub const MOVEMENT_RETURN: &str = "return";
 
 /// Stock available for a new reservation.
 pub fn available(quantity: i64, reserved: i64) -> i64 {
@@ -240,6 +241,45 @@ impl ReservationService {
             }
         }
         Ok(())
+    }
+
+    /// Return a sold line to stock (admin refund with `restock: true`,
+    /// Phase 5): physical quantity increases by the line quantity;
+    /// the reserved bucket is untouched (the reservation was already
+    /// converted to a sale when payment succeeded). Movement type
+    /// `return` describes the physical quantity bucket.
+    pub async fn restock(
+        &self,
+        line: &CheckoutLine,
+        reason: &str,
+        actor: ObjectId,
+    ) -> AppResult<()> {
+        if !line.track_inventory {
+            return Ok(());
+        }
+        for _ in 0..MAX_ATTEMPTS {
+            let product = self.load(line.product_id).await?;
+            let (quantity, reserved, _track) = Self::bucket(&product, line)?;
+            if self
+                .conditional_update(line, quantity, reserved, 0, line.quantity)
+                .await?
+            {
+                self.record_movement(
+                    line,
+                    MOVEMENT_RETURN,
+                    line.quantity,
+                    quantity,
+                    quantity + line.quantity,
+                    reason,
+                    actor,
+                )
+                .await?;
+                return Ok(());
+            }
+        }
+        Err(AppError::Conflict(
+            "stock changed while restocking; please retry".into(),
+        ))
     }
 
     /// Convert a reservation into a sale when payment succeeds:

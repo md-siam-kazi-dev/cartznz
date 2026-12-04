@@ -12,6 +12,7 @@ pub const ORDER_SHIPPED: &str = "shipped";
 pub const ORDER_DELIVERED: &str = "delivered";
 pub const ORDER_CANCELLED: &str = "cancelled";
 pub const ORDER_RETURNED: &str = "returned";
+pub const ORDER_REFUNDED: &str = "refunded";
 
 pub const PAYMENT_PENDING: &str = "pending";
 pub const PAYMENT_PAID: &str = "paid";

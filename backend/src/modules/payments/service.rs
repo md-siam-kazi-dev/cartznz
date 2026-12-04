@@ -76,6 +76,8 @@ impl PaymentService {
             provider: "stripe".to_string(),
             provider_transaction_id: None,
             amount: order.pricing.total,
+            refunded_amount: 0,
+            refund_ids: Vec::new(),
             currency: "USD".to_string(),
             status: STATUS_PENDING.to_string(),
             paid_at: None,
