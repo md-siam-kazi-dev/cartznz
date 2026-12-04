@@ -16,11 +16,10 @@ export default function StorefrontLayout({
   children: ReactNode;
 }) {
   return (
-    <>
-      <SmoothScroll />
+    <SmoothScroll>
       <Header />
       {children}
       <Footer />
-    </>
+    </SmoothScroll>
   );
 }

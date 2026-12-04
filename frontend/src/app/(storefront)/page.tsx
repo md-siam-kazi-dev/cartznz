@@ -86,7 +86,7 @@ async function CatalogSections() {
   return (
     <>
         {/* Category showcase */}
-        <section id="categories" className="py-14">
+        <section id="categories" className="scroll-mt-20 py-14">
           <Container>
             <Reveal>
               <h2 className="mb-6 text-2xl font-semibold tracking-tight">
