@@ -126,7 +126,7 @@ async function CatalogSections() {
                     )}
                     <span className="font-medium">{category.name}</span>
                     {category.description && (
-                      <span className="text-sm text-muted-foreground">
+                      <span className="line-clamp-2 text-sm text-muted-foreground">
                         {category.description}
                       </span>
                     )}

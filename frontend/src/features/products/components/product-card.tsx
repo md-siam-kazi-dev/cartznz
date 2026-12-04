@@ -73,10 +73,10 @@ export function ProductCard({ product }: { product: Product }) {
           />
         </button>
       </Link>
-      <div className="flex flex-1 flex-col gap-2 p-4">
+      <div className="flex flex-1 flex-col gap-1.5 p-3 sm:gap-2 sm:p-4">
         <Link
           href={`/products/${product.slug}`}
-          className="font-medium leading-snug hover:underline"
+          className="line-clamp-2 min-h-10 font-medium leading-snug hover:underline"
         >
           {product.name}
         </Link>
@@ -98,13 +98,13 @@ export function ProductCard({ product }: { product: Product }) {
         </span>
         <div className="mt-auto pt-2">
           {needsVariant ? (
-            <Button asChild variant="outline" size="sm" className="w-full">
+            <Button asChild variant="outline" size="sm" className="w-full whitespace-nowrap">
               <Link href={`/products/${product.slug}`}>Choose options</Link>
             </Button>
           ) : (
             <Button
               size="sm"
-              className="w-full"
+              className="w-full whitespace-nowrap"
               disabled={!inStock}
               onClick={onAddToCart}
             >

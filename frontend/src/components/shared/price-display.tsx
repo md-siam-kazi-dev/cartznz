@@ -12,7 +12,7 @@ export function PriceDisplay({
   className?: string;
 }) {
   return (
-    <span className={cn("inline-flex items-baseline gap-2", className)}>
+    <span className={cn("inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5", className)}>
       <span className="font-semibold tabular-nums">{formatUsd(cents)}</span>
       {compareAtCents != null && compareAtCents > cents && (
         <span className="text-sm text-muted-foreground line-through tabular-nums">

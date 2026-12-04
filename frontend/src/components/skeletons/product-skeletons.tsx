@@ -31,7 +31,7 @@ export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
     <div
       role="status"
       aria-label="Loading products"
-      className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4"
+      className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
     >
       <span className="sr-only">Loading products…</span>
       {Array.from({ length: count }, (_, i) => (
@@ -48,7 +48,7 @@ export function WishlistGridSkeleton({ count = 4 }: { count?: number }) {
     <div
       role="status"
       aria-label="Loading wishlist"
-      className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4"
+      className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"
     >
       <span className="sr-only">Loading wishlist…</span>
       {Array.from({ length: count }, (_, i) => (
@@ -139,7 +139,7 @@ export function HomeCatalogSkeleton() {
       <section className="py-10">
         <Container>
           <Skeleton className="mb-6 h-8 w-56" />
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
               <div
                 key={i}

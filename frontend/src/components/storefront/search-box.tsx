@@ -4,8 +4,11 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
-/** Header search: navigates to the listing page with `?q=` set. */
-export function SearchBox() {
+import { cn } from "@/lib/utils";
+
+/** Header search: navigates to the listing page with `?q=` set.
+ *  Visibility/width are the caller's job (desktop row vs mobile row). */
+export function SearchBox({ className }: { className?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [value, setValue] = useState(searchParams.get("q") ?? "");
@@ -20,7 +23,7 @@ export function SearchBox() {
     <form
       onSubmit={onSubmit}
       role="search"
-      className="relative hidden min-w-0 flex-1 max-w-md md:block"
+      className={cn("relative min-w-0 flex-1", className)}
     >
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <input

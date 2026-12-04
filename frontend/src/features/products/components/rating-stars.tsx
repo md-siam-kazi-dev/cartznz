@@ -15,8 +15,8 @@ export function RatingStars({
   const full = Math.floor(average);
   const half = average - full >= 0.5;
   return (
-    <span className={cn("inline-flex items-center gap-1.5", className)}>
-      <span className="inline-flex items-center" aria-label={`Rated ${average} out of 5`}>
+    <span className={cn("inline-flex max-w-full items-center gap-1.5", className)}>
+      <span className="inline-flex shrink-0 items-center" aria-label={`Rated ${average} out of 5`}>
         {Array.from({ length: 5 }, (_, i) => {
           if (i < full) {
             return (
@@ -34,7 +34,7 @@ export function RatingStars({
           return <Star key={i} className="h-3.5 w-3.5 text-muted-foreground" />;
         })}
       </span>
-      <span className="text-xs text-muted-foreground tabular-nums">
+      <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
         {count > 0 ? `${average.toFixed(1)} (${count})` : "No reviews yet"}
       </span>
     </span>
