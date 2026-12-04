@@ -94,7 +94,16 @@ impl AppConfig {
         let config = Self {
             app_env,
             server_host: var_or("SERVER_HOST", "127.0.0.1"),
-            server_port: parse_or("SERVER_PORT", 8080u16).context("SERVER_PORT")?,
+            // Platform-assigned port wins: Vercel's Rust runtime (and
+            // most PaaS hosts) inject PORT and expect the server to
+            // listen on exactly that port; SERVER_PORT is the explicit
+            // local/self-hosted setting.
+            server_port: match std::env::var("PORT") {
+                Ok(p) if !p.trim().is_empty() => {
+                    p.trim().parse::<u16>().context("PORT")?
+                }
+                _ => parse_or("SERVER_PORT", 8080u16).context("SERVER_PORT")?,
+            },
             mongodb_uri: var_or(
                 "MONGODB_URI",
                 "mongodb://localhost:27017/?replicaSet=rs0",
