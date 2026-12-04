@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { SmoothScroll } from "@/components/shared/smooth-scroll";
 import { Footer } from "@/components/storefront/footer";
 import { Header } from "@/components/storefront/header";
 
@@ -16,6 +17,7 @@ export default function StorefrontLayout({
 }) {
   return (
     <>
+      <SmoothScroll />
       <Header />
       {children}
       <Footer />

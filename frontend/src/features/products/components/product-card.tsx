@@ -40,7 +40,7 @@ export function ProductCard({ product }: { product: Product }) {
   }
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+    <div className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
       <Link href={`/products/${product.slug}`} className="relative block">
         {primary ? (
           // Plain img: image hosts come from the catalog data (storage

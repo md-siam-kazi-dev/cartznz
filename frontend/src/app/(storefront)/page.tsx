@@ -4,6 +4,7 @@ import { CreditCard, Globe2, RotateCcw, ShieldCheck } from "lucide-react";
 
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Reveal } from "@/components/shared/reveal";
 import { Button } from "@/components/ui/button";
 import { HomeCatalogSkeleton } from "@/components/skeletons/product-skeletons";
 import { ProductGrid } from "@/features/products/components/product-grid";
@@ -42,15 +43,17 @@ function ProductSection({
   return (
     <section className={banded ? "border-y border-border bg-muted/40 py-12" : "py-12"}>
       <Container>
-        <div className="mb-6 flex items-end justify-between">
-          <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-          <Link
-            href={viewAllHref}
-            className="text-sm font-medium underline-offset-4 hover:underline"
-          >
-            View all
-          </Link>
-        </div>
+        <Reveal>
+          <div className="mb-6 flex items-end justify-between">
+            <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+            <Link
+              href={viewAllHref}
+              className="text-sm font-medium underline-offset-4 hover:underline"
+            >
+              View all
+            </Link>
+          </div>
+        </Reveal>
         {products === null ? (
           <EmptyState
             title="Could not load products"
@@ -85,9 +88,11 @@ async function CatalogSections() {
         {/* Category showcase */}
         <section id="categories" className="py-14">
           <Container>
-            <h2 className="mb-6 text-2xl font-semibold tracking-tight">
-              Shop by category
-            </h2>
+            <Reveal>
+              <h2 className="mb-6 text-2xl font-semibold tracking-tight">
+                Shop by category
+              </h2>
+            </Reveal>
             {categories === null ? (
               <EmptyState
                 title="Could not load categories"
@@ -100,11 +105,15 @@ async function CatalogSections() {
               />
             ) : (
               <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
-                {topCategories.map((category) => (
-                  <Link
+                {topCategories.map((category, index) => (
+                  <Reveal
                     key={category.id}
+                    delay={(index % 4) * 0.06}
+                    className="h-full"
+                  >
+                  <Link
                     href={`/products?category=${category.slug}`}
-                    className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 hover:bg-accent"
+                    className="flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-5 hover:bg-accent"
                   >
                     {category.image && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -122,6 +131,7 @@ async function CatalogSections() {
                       </span>
                     )}
                   </Link>
+                  </Reveal>
                 ))}
               </div>
             )}
@@ -143,18 +153,20 @@ async function CatalogSections() {
         {/* Promotional banner */}
         <section className="py-10">
           <Container>
-            <div className="flex flex-col items-start gap-3 rounded-2xl bg-primary p-8 text-primary-foreground sm:p-10">
-              <h2 className="text-2xl font-semibold tracking-tight">
-                Sale picks, refreshed regularly
-              </h2>
-              <p className="max-w-lg text-primary-foreground/80">
-                Discounted products across the store — every price in USD,
-                every discount calculated from the real compare-at price.
-              </p>
-              <Button asChild variant="secondary" size="lg">
-                <Link href="/products?onSale=true">Shop the sale</Link>
-              </Button>
-            </div>
+            <Reveal>
+              <div className="flex flex-col items-start gap-3 rounded-2xl bg-primary p-8 text-primary-foreground sm:p-10">
+                <h2 className="text-2xl font-semibold tracking-tight">
+                  Sale picks, refreshed regularly
+                </h2>
+                <p className="max-w-lg text-primary-foreground/80">
+                  Discounted products across the store — every price in USD,
+                  every discount calculated from the real compare-at price.
+                </p>
+                <Button asChild variant="secondary" size="lg">
+                  <Link href="/products?onSale=true">Shop the sale</Link>
+                </Button>
+              </div>
+            </Reveal>
           </Container>
         </section>
 
@@ -174,21 +186,27 @@ export default function Home() {
         {/* Hero — DESIGN.md section 7.3 */}
         <section className="border-b border-border">
           <Container className="flex flex-col items-start gap-6 py-20 sm:py-28">
-            <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-              Discover products worth shopping for.
-            </h1>
-            <p className="max-w-xl text-lg text-muted-foreground">
-              Explore our latest collection — clear prices in USD, secure
-              Stripe checkout, and delivery wherever you are.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button asChild size="lg">
-                <Link href="/products">Shop now</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href="#categories">Explore categories</Link>
-              </Button>
-            </div>
+            <Reveal>
+              <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+                Discover products worth shopping for.
+              </h1>
+            </Reveal>
+            <Reveal delay={0.08}>
+              <p className="max-w-xl text-lg text-muted-foreground">
+                Explore our latest collection — clear prices in USD, secure
+                Stripe checkout, and delivery wherever you are.
+              </p>
+            </Reveal>
+            <Reveal delay={0.16}>
+              <div className="flex flex-wrap gap-3">
+                <Button asChild size="lg">
+                  <Link href="/products">Shop now</Link>
+                </Button>
+                <Button asChild size="lg" variant="outline">
+                  <Link href="#categories">Explore categories</Link>
+                </Button>
+              </div>
+            </Reveal>
           </Container>
         </section>
 
@@ -220,12 +238,14 @@ export default function Home() {
                 title: "Clear USD pricing",
                 text: "One currency, no surprises — the price you see is the price you pay.",
               },
-            ].map(({ icon: Icon, title, text }) => (
-              <div key={title} className="flex flex-col gap-2">
-                <Icon className="h-6 w-6" />
-                <h3 className="font-medium">{title}</h3>
-                <p className="text-sm text-muted-foreground">{text}</p>
-              </div>
+            ].map(({ icon: Icon, title, text }, index) => (
+              <Reveal key={title} delay={index * 0.06}>
+                <div className="flex flex-col gap-2">
+                  <Icon className="h-6 w-6" />
+                  <h3 className="font-medium">{title}</h3>
+                  <p className="text-sm text-muted-foreground">{text}</p>
+                </div>
+              </Reveal>
             ))}
           </Container>
         </section>
@@ -234,9 +254,11 @@ export default function Home() {
             the form is honestly disabled instead of faking a signup. */}
         <section className="border-t border-border py-14">
           <Container className="flex flex-col items-start gap-4">
-            <h2 className="text-2xl font-semibold tracking-tight">
-              Get store updates
-            </h2>
+            <Reveal>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Get store updates
+              </h2>
+            </Reveal>
             <p className="max-w-md text-muted-foreground">
               New arrivals and sale announcements, by email. We only use
               your address for store updates.
