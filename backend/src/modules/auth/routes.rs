@@ -99,6 +99,38 @@ async fn login(
     }
 }
 
+/// Google sign-in. Mirrors the login handler's session response; the
+/// failed-attempt limiter is keyed on (IP, "google") because there is
+/// no email to key on until Google has verified the identity.
+async fn google_login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<GoogleLoginRequest>,
+) -> AppResult<Response> {
+    let ip = client_ip(&headers);
+    if state.login_limiter.is_limited(&ip, "google") {
+        return Err(AppError::TooManyRequests(
+            "too many failed sign-in attempts; try again later".into(),
+        ));
+    }
+    let service = AuthService::new(&state.db, state.config.clone());
+    match service
+        .google_login(input, user_agent(&headers), Some(ip.clone()))
+        .await
+    {
+        Ok(session) => {
+            state.login_limiter.record_success(&ip, "google");
+            Ok(session_response(&state, "signed in", session))
+        }
+        Err(err) => {
+            if matches!(err, AppError::Unauthorized) {
+                state.login_limiter.record_failure(&ip, "google");
+            }
+            Err(err)
+        }
+    }
+}
+
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
     let service = AuthService::new(&state.db, state.config.clone());
     let refresh = cookies::get_cookie(&headers, cookies::REFRESH_COOKIE);
@@ -168,6 +200,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
+        .route("/auth/google", post(google_login))
         .route("/auth/logout", post(logout))
         .route("/auth/refresh", post(refresh))
         .route("/auth/me", get(me))

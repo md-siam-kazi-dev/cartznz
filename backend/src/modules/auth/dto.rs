@@ -25,6 +25,17 @@ pub struct LoginRequest {
     pub password: String,
 }
 
+/// Google sign-in: the frontend's OAuth callback hands us the
+/// authorization `code` plus the exact `redirect_uri` it was issued
+/// for (Google requires it to be repeated verbatim at exchange time).
+#[derive(Debug, Deserialize, Validate)]
+pub struct GoogleLoginRequest {
+    #[validate(length(min = 1, message = "an authorization code is required"))]
+    pub code: String,
+    #[validate(length(min = 1, message = "a redirect URI is required"))]
+    pub redirect_uri: String,
+}
+
 #[derive(Debug, Deserialize, Validate)]
 pub struct ForgotPasswordRequest {
     #[validate(email(message = "a valid email is required"))]

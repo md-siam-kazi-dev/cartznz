@@ -30,6 +30,8 @@ pub enum AppError {
     StorageNotConfigured(String),
     #[error("payment provider is not configured: {0}")]
     PaymentNotConfigured(String),
+    #[error("google sign-in is not configured: {0}")]
+    GoogleAuthNotConfigured(String),
     #[error("bad request: {0}")]
     BadRequest(String),
     /// The caller is authenticated but has no delivered purchase of the
@@ -51,9 +53,9 @@ impl AppError {
             Self::InsufficientStock(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
-            Self::StorageNotConfigured(_) | Self::PaymentNotConfigured(_) => {
-                StatusCode::NOT_IMPLEMENTED
-            }
+            Self::StorageNotConfigured(_)
+            | Self::PaymentNotConfigured(_)
+            | Self::GoogleAuthNotConfigured(_) => StatusCode::NOT_IMPLEMENTED,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::NotPurchased(_) => StatusCode::FORBIDDEN,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -72,6 +74,7 @@ impl AppError {
             Self::TooManyRequests(_) => "RATE_LIMITED",
             Self::StorageNotConfigured(_) => "IMAGE_STORAGE_NOT_CONFIGURED",
             Self::PaymentNotConfigured(_) => "PAYMENT_NOT_CONFIGURED",
+            Self::GoogleAuthNotConfigured(_) => "GOOGLE_AUTH_NOT_CONFIGURED",
             Self::BadRequest(_) => "BAD_REQUEST",
             Self::NotPurchased(_) => "NOT_PURCHASED",
             Self::Database(_) => "DATABASE_ERROR",

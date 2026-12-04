@@ -38,6 +38,12 @@ pub struct AppConfig {
     /// Stripe is the sole payment provider (global store, USD only).
     pub stripe_secret_key: Option<String>,
     pub stripe_webhook_secret: Option<String>,
+    /// Google sign-in (OAuth 2.0 web client). Both must be set for
+    /// POST /auth/google to work; when absent, the endpoint reports
+    /// GOOGLE_AUTH_NOT_CONFIGURED. Optional in every environment —
+    /// email/password auth never depends on it.
+    pub google_client_id: Option<String>,
+    pub google_client_secret: Option<String>,
     /// Flat shipping rate in USD cents (Phase 4 pricing service).
     pub shipping_flat_rate_cents: i64,
     /// Orders at/above this post-discount subtotal (USD cents) ship free.
@@ -135,6 +141,12 @@ impl AppConfig {
                 .ok()
                 .filter(|v| !v.is_empty()),
             stripe_webhook_secret: std::env::var("STRIPE_WEBHOOK_SECRET")
+                .ok()
+                .filter(|v| !v.is_empty()),
+            google_client_id: std::env::var("GOOGLE_CLIENT_ID")
+                .ok()
+                .filter(|v| !v.is_empty()),
+            google_client_secret: std::env::var("GOOGLE_CLIENT_SECRET")
                 .ok()
                 .filter(|v| !v.is_empty()),
             shipping_flat_rate_cents: parse_or("SHIPPING_FLAT_RATE_CENTS", 999i64)?,
@@ -256,6 +268,8 @@ pub(crate) fn test_config() -> AppConfig {
         cloudinary_api_secret: None,
         stripe_secret_key: None,
         stripe_webhook_secret: None,
+        google_client_id: None,
+        google_client_secret: None,
         shipping_flat_rate_cents: 999,
         free_shipping_threshold_cents: 7500,
     }

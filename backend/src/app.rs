@@ -250,6 +250,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn google_login_reports_501_when_not_configured() {
+        // test_config has no Google credentials: the endpoint must
+        // report GOOGLE_AUTH_NOT_CONFIGURED (501) before any DB or
+        // network access happens.
+        let app = test_router().await;
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/auth/google")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(
+                r#"{"code":"any-code","redirect_uri":"http://localhost:3000/api/auth/google/callback"}"#,
+            ))
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+        let body = body_json(response).await;
+        assert_eq!(body["success"], false);
+        assert_eq!(body["error"]["code"], "GOOGLE_AUTH_NOT_CONFIGURED");
+    }
+
+    #[tokio::test]
     async fn oversized_body_is_413() {
         let app = test_router().await;
         let mut payload = String::from("{\"email\":\"a@b.c\",\"password\":\"");

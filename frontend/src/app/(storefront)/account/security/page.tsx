@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { z } from "zod";
 
 import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/auth/password-input";
 import { ApiError } from "@/lib/api-error";
 import { authService } from "@/services/auth.service";
 import { changePasswordSchema } from "@/schemas/auth";
@@ -43,8 +44,7 @@ export default function AccountSecurityPage() {
       >
         <label className="flex flex-col gap-1 text-sm font-medium">
           Current password
-          <input
-            type="password"
+          <PasswordInput
             className={inputCls}
             autoComplete="current-password"
             {...form.register("currentPassword")}
@@ -57,8 +57,7 @@ export default function AccountSecurityPage() {
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
           New password
-          <input
-            type="password"
+          <PasswordInput
             className={inputCls}
             autoComplete="new-password"
             {...form.register("newPassword")}
@@ -71,8 +70,7 @@ export default function AccountSecurityPage() {
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
           Confirm new password
-          <input
-            type="password"
+          <PasswordInput
             className={inputCls}
             autoComplete="new-password"
             {...form.register("confirmPassword")}

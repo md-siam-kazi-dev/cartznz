@@ -1,6 +1,7 @@
 pub mod cookies;
 pub mod dto;
 pub mod extractor;
+pub mod google;
 pub mod jwt;
 pub mod mailer;
 pub mod model;

@@ -8,6 +8,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { AuthDivider, GoogleButton } from "@/components/auth/google-button";
+import { PasswordInput } from "@/components/auth/password-input";
 import { loginSchema, type LoginInput } from "@/schemas/auth";
 import { authService } from "@/services/auth.service";
 import { ApiError } from "@/lib/api-error";
@@ -15,10 +17,21 @@ import { ApiError } from "@/lib/api-error";
 const inputClass =
   "h-10 rounded-md border border-input bg-background px-3 text-sm";
 
+/** Friendly explanations for the ?error= codes the Google OAuth
+ *  callback redirects back with. */
+const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
+  google_not_configured:
+    "Google sign-in isn't set up yet. Please use your email and password.",
+  google_failed:
+    "Google sign-in didn't work. Please try again or use your email.",
+  account_blocked: "This account has been blocked. Please contact support.",
+};
+
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Only honor same-site relative return paths.
+  const googleError = GOOGLE_ERROR_MESSAGES[searchParams.get("error") ?? ""];
   const nextParam = searchParams.get("next");
   const nextPath =
     nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
@@ -51,6 +64,16 @@ export function LoginForm() {
       className="flex w-full max-w-sm flex-col gap-4"
       noValidate
     >
+      {googleError && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+        >
+          {googleError}
+        </p>
+      )}
+      <GoogleButton />
+      <AuthDivider />
       <label className="flex flex-col gap-1 text-sm font-medium">
         Email
         <input
@@ -65,8 +88,7 @@ export function LoginForm() {
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium">
         Password
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
           className={inputClass}
           {...register("password")}

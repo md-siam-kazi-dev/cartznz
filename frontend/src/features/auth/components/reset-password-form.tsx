@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/auth/password-input";
 import {
   resetPasswordSchema,
   type ResetPasswordInput,
@@ -62,8 +63,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     >
       <label className="flex flex-col gap-1 text-sm font-medium">
         New password
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="new-password"
           className={inputClass}
           {...register("password")}
@@ -76,8 +76,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium">
         Confirm new password
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="new-password"
           className={inputClass}
           {...register("confirmPassword")}

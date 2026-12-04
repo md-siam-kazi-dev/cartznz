@@ -14,6 +14,7 @@ use crate::{
 
 use super::{
     dto::*,
+    google,
     jwt,
     mailer::{DevLogMailer, PasswordResetMailer},
     model::{PasswordResetToken, RefreshToken},
@@ -142,6 +143,83 @@ impl AuthService {
         if !user.is_active {
             return Err(AppError::Forbidden);
         }
+        if let Some(id) = user.id {
+            let _ = self.users.touch_last_login(id).await;
+        }
+        self.issue_session(&user, Uuid::new_v4().to_string(), user_agent, ip_address)
+            .await
+    }
+
+    /// Google sign-in: exchange the authorization code, verify the ID
+    /// token, then find-or-create the account and issue a session
+    /// exactly like password login. A Google identity whose email
+    /// matches an existing account signs into that account; blocked
+    /// accounts get `Forbidden`, mirroring login.
+    pub async fn google_login(
+        &self,
+        input: GoogleLoginRequest,
+        user_agent: Option<String>,
+        ip_address: Option<String>,
+    ) -> AppResult<IssuedSession> {
+        Self::validate(&input)?;
+        let (client_id, client_secret) = match (
+            &self.config.google_client_id,
+            &self.config.google_client_secret,
+        ) {
+            (Some(id), Some(secret)) => (id.clone(), secret.clone()),
+            _ => {
+                return Err(AppError::GoogleAuthNotConfigured(
+                    "set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Google sign-in"
+                        .into(),
+                ))
+            }
+        };
+
+        let id_token = google::exchange_code(
+            &client_id,
+            &client_secret,
+            &input.code,
+            &input.redirect_uri,
+        )
+        .await?;
+        let claims = google::verify_id_token(&id_token, &client_id).await?;
+        let email = normalize_email(&claims.email);
+
+        let user = match self.users.find_by_email(&email).await? {
+            Some(existing) => {
+                if !existing.is_active {
+                    return Err(AppError::Forbidden);
+                }
+                existing
+            }
+            None => {
+                // No usable password: store a hash of a random opaque
+                // token nobody knows. The user can set a real password
+                // later through the forgot-password flow.
+                let name = claims
+                    .name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        email
+                            .split('@')
+                            .next()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("Customer")
+                            .to_string()
+                    });
+                let password_hash =
+                    hash_password(&self.config, &generate_opaque_token())?;
+                let mut created = User::new_customer(name, email, None, password_hash);
+                // Google has already verified this email address.
+                created.is_email_verified = true;
+                let id = self.users.insert(&created).await?;
+                created.id = Some(id);
+                created
+            }
+        };
         if let Some(id) = user.id {
             let _ = self.users.touch_last_login(id).await;
         }
