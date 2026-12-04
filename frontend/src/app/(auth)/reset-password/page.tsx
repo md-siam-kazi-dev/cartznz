@@ -3,7 +3,10 @@ import type { Metadata } from "next";
 
 import { ResetPasswordForm } from "@/features/auth/components/reset-password-form";
 
-export const metadata: Metadata = { title: "Reset password" };
+export const metadata: Metadata = {
+  title: "Reset password",
+  robots: { index: false, follow: false },
+};
 
 async function ResetFormWithToken({
   searchParams,

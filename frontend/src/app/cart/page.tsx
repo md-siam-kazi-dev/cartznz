@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useCart } from "@/hooks/use-cart";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { formatUsd } from "@/lib/utils";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { cartService } from "@/services/cart.service";
 
 /** Flat-rate shipping preview mirrors the backend pricing defaults;

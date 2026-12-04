@@ -17,7 +17,10 @@ cartznz/
 ├── frontend/   Next.js storefront + admin dashboard
 ├── backend/    Rust + Axum API (modular monolith)
 ├── docs/       Product, architecture, database and design specs
-└── compose.yaml  Local MongoDB (single-node replica set)
+│               (+ DEPLOYMENT.md — the go-live runbook)
+├── compose.yaml       Local MongoDB (single-node replica set)
+├── compose.prod.yaml  Production stack (frontend + backend + MongoDB)
+└── SECURITY.md        Security model + pre-launch checklist
 ```
 
 ## Run locally
@@ -46,6 +49,64 @@ cargo run          # http://localhost:8080 — GET /health, GET /ready
 ```
 
 ## Status
+
+**Phase 7 — Testing, hardening & deployment-readiness: complete.
+The 7-phase build roadmap is finished.**
+
+- **BFF refactor (post-Phase 7, per user request):** the browser no
+  longer calls the Rust backend directly and never sees its URL.
+  Every API call goes through Next.js **Server Actions**
+  (`frontend/src/actions/*`), backed by a server-only backend client
+  (`frontend/src/server/backend.ts`, marked `server-only`) that reads
+  the backend URL from the non-public runtime env var
+  `BACKEND_API_URL`, forwards the HttpOnly auth cookies, performs
+  refresh-on-401 server-side, and propagates backend `Set-Cookie`
+  headers back to the browser. Reads from client components use the
+  same actions as TanStack Query functions; Server Components and
+  `sitemap.ts` use the server client directly. Exceptions, by design:
+  CSV exports stream through a Route Handler (`/api/exports/[type]` —
+  actions cannot stream downloads); the Cloudinary file upload goes
+  browser→Cloudinary directly (only its signature comes from the
+  backend, via an action); `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` stays
+  public (publishable keys are public by design; the PaymentIntent
+  client secret is obtained via an action); `NEXT_PUBLIC_APP_URL`
+  stays (the storefront's own public URL). `NEXT_PUBLIC_API_URL` was
+  removed everywhere.
+
+- **Security hardening:** security response headers on every API
+  response (nosniff, DENY framing, referrer/permissions policies,
+  `default-src 'none'` CSP for the JSON API, HSTS on in production);
+  CORS tightened to the single `FRONTEND_URL` origin with an explicit
+  allowed-headers set; 2 MB global request-body limit; fail-fast
+  production config validation (`APP_ENV=production` refuses to boot
+  with placeholder/weak JWT secrets, a non-explicit MongoDB URI,
+  missing or **test-mode** Stripe keys, a non-HTTPS frontend URL, or
+  insecure cookies); Secure cookie flag forced on in production.
+  Model + pre-launch checklist: [`SECURITY.md`](SECURITY.md).
+- **Testing:** HTTP-level router tests that need no database
+  (health, readiness-503, 404 envelope, 401s on protected/admin
+  routes, malformed-body 400/422, oversized-body 413, CORS origin
+  behaviour, HSTS on/off), production-config validation tests, and
+  cookie-flag tests. Frontend gates are lint + `typecheck`
+  (`tsc --noEmit`, new) + build. `cargo build --release` verified.
+- **CI:** `.github/workflows/ci.yml` — backend `cargo test` +
+  release build, frontend `npm ci` + lint + typecheck + build, on
+  every push/PR. (Runs on GitHub; not executed from the dev VM.)
+- **Deployment config (files only — NOT run; the dev VM has no
+  Docker):** multi-stage `backend/Dockerfile` and
+  `frontend/Dockerfile` (Next standalone output, now enabled),
+  root `compose.prod.yaml` (frontend + backend + MongoDB 8 replica
+  set with auth/keyfile, localhost-bound ports behind a TLS proxy),
+  `.env.prod.example`, production notes in both `.env.example`
+  files. Step-by-step go-live guide: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+- **SEO:** dynamic `sitemap.ts` (static routes + live product and
+  category URLs from the API, degrading to static-only if the API is
+  unreachable), `robots.ts` (storefront allowed; admin/account/
+  checkout/cart/auth disallowed), site-wide OpenGraph/Twitter
+  defaults with `metadataBase` from `NEXT_PUBLIC_APP_URL`, canonical
+  URLs on the product detail and listing pages, and `noindex` for
+  private areas (meta robots on account/auth pages +
+  `X-Robots-Tag` headers from `next.config.ts`).
 
 **Phase 6 — Analytics: complete.**
 
@@ -234,22 +295,30 @@ cargo run          # http://localhost:8080 — GET /health, GET /ready
 rotation, Argon2id, RBAC, `seed_admin`). **Phase 1 — Foundation:
 complete.**
 
-Verification: backend `cargo build` passes and `cargo test` passes
-(101 unit tests — the 89 through Phase 5 plus 12 Phase 6 additions
-covering range/granularity validation, daily/weekly/monthly sales
-bucketing with refund netting and zero-fill, product performance
-exclusions, new-vs-returning customer math, inventory health and
-dead stock, coupon aggregation, cart abandonment, and CSV escaping
-and document generation; all DB-free by design). A full-router
-construction test guards the route table (it caught a real bug in
-Phase 5: axum 0.7-style `:id` parameters panicking under axum 0.8 —
-all paths now use `{param}` syntax).
-Frontend `npm run lint` passes and `npm run build` passes
-(32 routes, including the new `/admin/analytics`). MongoDB AND
-Stripe were not live on the build VM (no Docker/mongod there, and
-no Stripe keys), so analytics figures and exports are verified by
-unit tests over fixtures and by builds — not live end-to-end runs.
-Live flows against a real database remain untested for the same
-reason.
+Verification: backend `cargo build` passes, `cargo build --release`
+passes (24 MB binary), and `cargo test` passes — **122 tests** (the
+101 through Phase 6 plus 21 Phase 7 additions: 8 production-config
+validation, 11 HTTP-level router tests, 2 cookie-flag tests; all
+DB-free by design). A full-router construction test guards the route
+table (it caught a real bug in Phase 5: axum 0.7-style `:id`
+parameters panicking under axum 0.8 — all paths now use `{param}`
+syntax).
+Frontend `npm run lint`, `npm run typecheck`, and `npm run build`
+pass (35 route entries, including the new `/sitemap.xml` and
+`/robots.txt`).
 
-Next: Phase 7 — Testing & deployment.
+> **Still pending — a live end-to-end run.** MongoDB and Stripe were
+> not live on the build VM (no Docker/mongod there, and no Stripe
+> keys), so every flow is verified by unit/HTTP-level tests over
+> fixtures and by builds — **not** by a live run against a real
+> database with real Stripe events. The Docker/CI/deployment files
+> are likewise written and syntax-checked but unexecuted. The first
+> live verification is the staging smoke test in
+> [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) §10, run where Docker,
+> MongoDB, and Stripe test keys exist.
+
+**Roadmap: all 7 phases complete.** Remaining launch work is
+operational, not code: buy the domain, provision hosting, and follow
+`docs/DEPLOYMENT.md`. One known product gap to schedule before
+public launch: transactional email (password-reset mail is dev-log
+only — no email provider is wired yet).

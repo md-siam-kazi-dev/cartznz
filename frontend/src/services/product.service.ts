@@ -1,55 +1,57 @@
-import { apiClient } from "@/services/api-client";
-import type { Paginated } from "@/types/api";
+import {
+  adjustInventoryAction,
+  adminArchiveProductAction,
+  adminCreateProductAction,
+  adminGetProductAction,
+  adminListProductsAction,
+  adminSetProductStatusAction,
+  adminUpdateProductAction,
+  bestSellingProductsAction,
+  featuredProductsAction,
+  getProductBySlugAction,
+  listProductsAction,
+  lowStockAction,
+  relatedProductsAction,
+  uploadSignatureAction,
+} from "@/actions/catalog";
+import { unwrap } from "@/lib/api-error";
 import type {
   AdjustInventoryInput,
-  AdjustInventoryResult,
   AdminProductListParams,
   CreateProductInput,
-  LowStockEntry,
-  Product,
   ProductListParams,
   ProductStatus,
   UpdateProductInput,
-  UploadSignature,
 } from "@/types/product";
 
-function toQuery(params: object): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null) query.set(key, String(value));
-  }
-  const qs = query.toString();
-  return qs ? `?${qs}` : "";
-}
-
-/** Product endpoints — PRD sections 9.2/9.3, Phase 3. */
+/**
+ * Product service — facade over the catalog Server Actions
+ * (src/actions/catalog.ts). Product endpoints — PRD sections 9.2/9.3,
+ * Phase 3.
+ */
 export const productService = {
-  list: (params: ProductListParams = {}) =>
-    apiClient.get<Paginated<Product>>(`/products${toQuery(params)}`),
-  bySlug: (slug: string) => apiClient.get<Product>(`/products/${slug}`),
-  featured: () => apiClient.get<Product[]>("/products/featured"),
-  bestSelling: () => apiClient.get<Product[]>("/products/best-selling"),
-  related: (slug: string) =>
-    apiClient.get<Product[]>(`/products/${slug}/related`),
+  list: async (params: ProductListParams = {}) =>
+    unwrap(await listProductsAction(params)),
+  bySlug: async (slug: string) => unwrap(await getProductBySlugAction(slug)),
+  featured: async () => unwrap(await featuredProductsAction()),
+  bestSelling: async () => unwrap(await bestSellingProductsAction()),
+  related: async (slug: string) => unwrap(await relatedProductsAction(slug)),
 
   // Admin (cookie auth; the backend enforces the admin role) -----------
-  adminList: (params: AdminProductListParams = {}) =>
-    apiClient.get<Paginated<Product>>(`/admin/products${toQuery(params)}`),
-  adminGet: (id: string) => apiClient.get<Product>(`/admin/products/${id}`),
-  adminCreate: (input: CreateProductInput) =>
-    apiClient.post<Product>("/admin/products", input),
-  adminUpdate: (id: string, input: UpdateProductInput) =>
-    apiClient.patch<Product>(`/admin/products/${id}`, input),
+  adminList: async (params: AdminProductListParams = {}) =>
+    unwrap(await adminListProductsAction(params)),
+  adminGet: async (id: string) => unwrap(await adminGetProductAction(id)),
+  adminCreate: async (input: CreateProductInput) =>
+    unwrap(await adminCreateProductAction(input)),
+  adminUpdate: async (id: string, input: UpdateProductInput) =>
+    unwrap(await adminUpdateProductAction(id, input)),
   /** DELETE archives the product; it is never hard-deleted. */
-  adminArchive: (id: string) => apiClient.delete<Product>(`/admin/products/${id}`),
-  adminSetStatus: (id: string, status: ProductStatus) =>
-    apiClient.patch<Product>(`/admin/products/${id}/status`, { status }),
-  adjustInventory: (id: string, input: AdjustInventoryInput) =>
-    apiClient.post<AdjustInventoryResult>(
-      `/admin/products/${id}/inventory/adjust`,
-      input,
-    ),
-  lowStock: () => apiClient.get<LowStockEntry[]>("/admin/inventory/low-stock"),
-  uploadSignature: () =>
-    apiClient.post<UploadSignature>("/admin/products/images/upload-signature"),
+  adminArchive: async (id: string) =>
+    unwrap(await adminArchiveProductAction(id)),
+  adminSetStatus: async (id: string, status: ProductStatus) =>
+    unwrap(await adminSetProductStatusAction(id, status)),
+  adjustInventory: async (id: string, input: AdjustInventoryInput) =>
+    unwrap(await adjustInventoryAction(id, input)),
+  lowStock: async () => unwrap(await lowStockAction()),
+  uploadSignature: async () => unwrap(await uploadSignatureAction()),
 };

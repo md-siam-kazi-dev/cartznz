@@ -60,3 +60,29 @@ pub fn clear_auth_cookies(headers: &mut HeaderMap, config: &AppConfig) {
     headers.append(header::SET_COOKIE, clear_cookie(config, ACCESS_COOKIE));
     headers.append(header::SET_COOKIE, clear_cookie(config, REFRESH_COOKIE));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::test_config;
+
+    #[test]
+    fn auth_cookies_are_httponly_with_configured_samesite() {
+        let config = test_config();
+        let value = access_cookie(&config, "token123").to_str().unwrap().to_string();
+        assert!(value.contains("HttpOnly"), "{value}");
+        assert!(value.contains("SameSite=Lax"), "{value}");
+        assert!(value.contains("Path=/"), "{value}");
+        // Dev/test config: Secure off.
+        assert!(!value.contains("Secure"), "{value}");
+    }
+
+    #[test]
+    fn secure_flag_is_emitted_when_configured() {
+        let mut config = test_config();
+        config.cookie_secure = true;
+        let value = refresh_cookie(&config, "token123").to_str().unwrap().to_string();
+        assert!(value.contains("; Secure"), "{value}");
+        assert!(value.contains("HttpOnly"), "{value}");
+    }
+}

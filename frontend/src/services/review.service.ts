@@ -1,66 +1,60 @@
-import { apiClient } from "@/services/api-client";
-import type { Paginated } from "@/types/api";
-import type {
-  PublicReviewList,
-  Review,
-  ReviewEligibility,
-} from "@/types/admin";
+import {
+  adminDeleteReviewReplyAction,
+  adminListReviewsAction,
+  adminReplyReviewAction,
+  adminSetReviewStatusAction,
+  adminUpdateReviewReplyAction,
+  createReviewAction,
+  listProductReviewsAction,
+  removeReviewAction,
+  reviewEligibilityAction,
+  updateReviewAction,
+  type ReviewInput,
+} from "@/actions/reviews";
+import { unwrap } from "@/lib/api-error";
 
-function toQuery(params: object): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== "") {
-      query.set(key, String(value));
-    }
-  }
-  const qs = query.toString();
-  return qs ? `?${qs}` : "";
-}
+export type { ReviewInput };
 
-export interface ReviewInput {
-  rating: number;
-  title?: string | null;
-  comment: string;
-  images?: string[];
-}
-
-/** Product reviews — customer side + admin moderation (Phase 5). */
+/**
+ * Review service — facade over the review Server Actions
+ * (src/actions/reviews.ts). Product reviews — customer side + admin
+ * moderation (Phase 5).
+ */
 export const reviewService = {
-  listForProduct: (productId: string, page = 1, limit = 10) =>
-    apiClient.get<PublicReviewList>(
-      `/products/${productId}/reviews?page=${page}&limit=${limit}`,
-    ),
+  listForProduct: async (productId: string, page = 1, limit = 10) =>
+    unwrap(await listProductReviewsAction(productId, page, limit)),
 
-  eligibility: (productId: string) =>
-    apiClient.get<ReviewEligibility>(`/products/${productId}/reviews/eligibility`),
+  eligibility: async (productId: string) =>
+    unwrap(await reviewEligibilityAction(productId)),
 
-  create: (productId: string, input: ReviewInput) =>
-    apiClient.post<Review>(`/products/${productId}/reviews`, input),
+  create: async (productId: string, input: ReviewInput) =>
+    unwrap(await createReviewAction(productId, input)),
 
-  update: (reviewId: string, input: Partial<ReviewInput>) =>
-    apiClient.patch<Review>(`/reviews/${reviewId}`, input),
+  update: async (reviewId: string, input: Partial<ReviewInput>) =>
+    unwrap(await updateReviewAction(reviewId, input)),
 
-  remove: (reviewId: string) =>
-    apiClient.delete<{ deleted: boolean }>(`/reviews/${reviewId}`),
+  remove: async (reviewId: string) => unwrap(await removeReviewAction(reviewId)),
 
   // Admin ---------------------------------------------------------------
-  adminList: (params: {
+  adminList: async (params: {
     status?: string;
     product_id?: string;
     rating?: number;
     page?: number;
     limit?: number;
-  }) => apiClient.get<Paginated<Review>>(`/admin/reviews${toQuery(params)}`),
+  }) => unwrap(await adminListReviewsAction(params)),
 
-  adminSetStatus: (id: string, status: "approved" | "rejected" | "hidden") =>
-    apiClient.patch<Review>(`/admin/reviews/${id}/status`, { status }),
+  adminSetStatus: async (
+    id: string,
+    status: "approved" | "rejected" | "hidden",
+  ) => unwrap(await adminSetReviewStatusAction(id, status)),
 
-  adminReply: (id: string, message: string) =>
-    apiClient.post<Review>(`/admin/reviews/${id}/reply`, { message }),
+  adminReply: async (id: string, message: string) =>
+    unwrap(await adminReplyReviewAction(id, message)),
 
-  adminUpdateReply: (id: string, message: string) =>
-    apiClient.patch<Review>(`/admin/reviews/${id}/reply`, { message }),
+  adminUpdateReply: async (id: string, message: string) =>
+    unwrap(await adminUpdateReviewReplyAction(id, message)),
 
-  adminDeleteReply: (id: string) =>
-    apiClient.delete<Review>(`/admin/reviews/${id}/reply`),
+  adminDeleteReply: async (id: string) =>
+    unwrap(await adminDeleteReviewReplyAction(id)),
 };

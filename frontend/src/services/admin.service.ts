@@ -1,36 +1,33 @@
-import { apiClient } from "@/services/api-client";
-import type { Paginated } from "@/types/api";
-import type {
-  AdminCustomerDetail,
-  AdminCustomerListItem,
-  AdminOrderDetail,
-  AdminOrderListItem,
-  Coupon,
-  CouponInput,
-  DashboardOverview,
-  LowStockRow,
-  RefundResult,
-} from "@/types/admin";
-import type { InventoryMovement } from "@/types/product";
+import {
+  adminCreateCouponAction,
+  adminDeleteCouponAction,
+  adminGetCustomerAction,
+  adminGetOrderAction,
+  adminListCouponsAction,
+  adminListCustomersAction,
+  adminListInventoryAction,
+  adminListMovementsAction,
+  adminListOrdersAction,
+  adminOverviewAction,
+  adminRefundOrderAction,
+  adminSetCustomerStatusAction,
+  adminUpdateCouponAction,
+  adminUpdateOrderNotesAction,
+  adminUpdateOrderStatusAction,
+} from "@/actions/admin";
+import { unwrap } from "@/lib/api-error";
+import type { CouponInput } from "@/types/admin";
 
-function toQuery(params: object): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== "") {
-      query.set(key, String(value));
-    }
-  }
-  const qs = query.toString();
-  return qs ? `?${qs}` : "";
-}
-
-/** Admin dashboard + operations endpoints (Phase 5). */
+/**
+ * Admin service — facade over the admin Server Actions
+ * (src/actions/admin.ts). Admin dashboard + operations endpoints
+ * (Phase 5).
+ */
 export const adminService = {
-  overview: (days: number) =>
-    apiClient.get<DashboardOverview>(`/admin/dashboard/overview?days=${days}`),
+  overview: async (days: number) => unwrap(await adminOverviewAction(days)),
 
   // Orders -------------------------------------------------------------
-  listOrders: (params: {
+  listOrders: async (params: {
     q?: string;
     order_status?: string;
     payment_status?: string;
@@ -38,11 +35,11 @@ export const adminService = {
     to?: string;
     page?: number;
     limit?: number;
-  }) => apiClient.get<Paginated<AdminOrderListItem>>(`/admin/orders${toQuery(params)}`),
+  }) => unwrap(await adminListOrdersAction(params)),
 
-  getOrder: (id: string) => apiClient.get<AdminOrderDetail>(`/admin/orders/${id}`),
+  getOrder: async (id: string) => unwrap(await adminGetOrderAction(id)),
 
-  updateOrderStatus: (
+  updateOrderStatus: async (
     id: string,
     input: {
       status: string;
@@ -53,53 +50,53 @@ export const adminService = {
         tracking_url?: string;
       };
     },
-  ) => apiClient.patch<AdminOrderDetail>(`/admin/orders/${id}/status`, input),
+  ) => unwrap(await adminUpdateOrderStatusAction(id, input)),
 
-  updateOrderNotes: (id: string, admin_note: string | null) =>
-    apiClient.patch<AdminOrderDetail>(`/admin/orders/${id}/notes`, { admin_note }),
+  updateOrderNotes: async (id: string, admin_note: string | null) =>
+    unwrap(await adminUpdateOrderNotesAction(id, admin_note)),
 
-  refundOrder: (
+  refundOrder: async (
     id: string,
     input: { amount_cents?: number; restock?: boolean; reason?: string },
-  ) => apiClient.post<RefundResult>(`/admin/orders/${id}/refund`, input),
+  ) => unwrap(await adminRefundOrderAction(id, input)),
 
   // Customers ----------------------------------------------------------
-  listCustomers: (params: {
+  listCustomers: async (params: {
     q?: string;
     is_active?: boolean;
     page?: number;
     limit?: number;
-  }) =>
-    apiClient.get<Paginated<AdminCustomerListItem>>(
-      `/admin/customers${toQuery(params)}`,
-    ),
+  }) => unwrap(await adminListCustomersAction(params)),
 
-  getCustomer: (id: string, page = 1) =>
-    apiClient.get<AdminCustomerDetail>(`/admin/customers/${id}?page=${page}&limit=10`),
+  getCustomer: async (id: string, page = 1) =>
+    unwrap(await adminGetCustomerAction(id, page)),
 
-  setCustomerStatus: (id: string, is_active: boolean) =>
-    apiClient.patch<AdminCustomerListItem>(`/admin/customers/${id}/status`, {
-      is_active,
-    }),
+  setCustomerStatus: async (id: string, is_active: boolean) =>
+    unwrap(await adminSetCustomerStatusAction(id, is_active)),
 
   // Coupons --------------------------------------------------------------
-  listCoupons: (params: { q?: string; is_active?: boolean; page?: number; limit?: number }) =>
-    apiClient.get<Paginated<Coupon>>(`/admin/coupons${toQuery(params)}`),
+  listCoupons: async (params: {
+    q?: string;
+    is_active?: boolean;
+    page?: number;
+    limit?: number;
+  }) => unwrap(await adminListCouponsAction(params)),
 
-  createCoupon: (input: CouponInput) => apiClient.post<Coupon>("/admin/coupons", input),
+  createCoupon: async (input: CouponInput) =>
+    unwrap(await adminCreateCouponAction(input)),
 
-  updateCoupon: (id: string, input: Partial<CouponInput>) =>
-    apiClient.patch<Coupon>(`/admin/coupons/${id}`, input),
+  updateCoupon: async (id: string, input: Partial<CouponInput>) =>
+    unwrap(await adminUpdateCouponAction(id, input)),
 
-  deleteCoupon: (id: string) =>
-    apiClient.delete<{ deleted: boolean }>(`/admin/coupons/${id}`),
+  deleteCoupon: async (id: string) => unwrap(await adminDeleteCouponAction(id)),
 
   // Inventory ------------------------------------------------------------
-  listInventory: (params: { q?: string; low_stock_only?: boolean }) =>
-    apiClient.get<LowStockRow[]>(`/admin/inventory${toQuery(params)}`),
+  listInventory: async (params: { q?: string; low_stock_only?: boolean }) =>
+    unwrap(await adminListInventoryAction(params)),
 
-  listMovements: (params: { product_id?: string; page?: number; limit?: number }) =>
-    apiClient.get<Paginated<InventoryMovement>>(
-      `/admin/inventory/movements${toQuery(params)}`,
-    ),
+  listMovements: async (params: {
+    product_id?: string;
+    page?: number;
+    limit?: number;
+  }) => unwrap(await adminListMovementsAction(params)),
 };

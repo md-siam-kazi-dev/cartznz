@@ -1,0 +1,103 @@
+# Cartznz — PRODUCTION compose (single VPS, Docker Compose).
+#
+# NOTE (Phase 7): deployment configuration only — it has NOT been run
+# on the dev VM (no Docker there). Follow docs/DEPLOYMENT.md step by
+# step on the target host.
+#
+# Layout: Caddy/Nginx on the host terminates TLS and proxies
+#   https://<domain>        -> frontend :3000
+#   https://api.<domain>    -> backend  :8080
+# so both app ports bind to localhost only and are never public.
+# Browsers only ever talk to the frontend (BFF pattern — Server
+# Actions call the backend server-side over the compose network);
+# the api.<domain> route exists for Stripe webhook ingress only.
+#
+# Before starting:
+#   1. cp .env.prod.example .env.prod   (root of repo; fill in real values)
+#   2. Generate the MongoDB replica-set keyfile:
+#        mkdir -p secrets
+#        openssl rand -base64 756 > secrets/mongo-keyfile
+#        chmod 400 secrets/mongo-keyfile
+#        sudo chown 999 secrets/mongo-keyfile   # 999 = mongod user in the image
+#   3. docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
+
+services:
+  mongodb:
+    image: mongo:8
+    container_name: cartznz-prod-mongodb
+    restart: unless-stopped
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --bind_ip_all
+      - --port
+      - "27017"
+      - --auth
+      - --keyFile
+      - /etc/mongo/keyfile
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?set MONGO_ROOT_USERNAME in .env.prod}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env.prod}
+      MONGO_INITDB_DATABASE: ${MONGODB_DATABASE:-cartznz}
+    volumes:
+      - mongodb_data:/data/db
+      - ./secrets/mongo-keyfile:/etc/mongo/keyfile:ro
+    healthcheck:
+      # Initiates the replica set on first boot, then reports status.
+      test: >-
+        mongosh -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD"
+        --authenticationDatabase admin --quiet --eval
+        "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}).ok }"
+      interval: 5s
+      timeout: 15s
+      retries: 30
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+    container_name: cartznz-prod-backend
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      # Overrides anything in .env.prod: inside the compose network the
+      # database is the `mongodb` service, authenticated, replica set rs0.
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME:?set MONGO_ROOT_USERNAME in .env.prod}:${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env.prod}@mongodb:27017/${MONGODB_DATABASE:-cartznz}?replicaSet=rs0&authSource=admin
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8080"
+      APP_ENV: production
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # NEXT_PUBLIC_* are inlined at build time — they must be the
+        # real public production values, not localhost. Only the app
+        # URL and the Stripe PUBLISHABLE key are public, by design.
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL in .env.prod}
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:?set NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY in .env.prod}
+    environment:
+      # BFF pattern: the browser never calls the backend. The Next.js
+      # server calls it over the internal compose network via Server
+      # Actions, using this RUNTIME, server-only URL — it is never
+      # exposed to browsers, so the backend needs no public API host
+      # for storefront traffic (the api.<domain> proxy remains only
+      # for Stripe webhook ingress).
+      BACKEND_API_URL: http://backend:8080/api/v1
+    container_name: cartznz-prod-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  mongodb_data:

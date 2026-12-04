@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { wishlistService } from "@/services/wishlist.service";
 
 /**

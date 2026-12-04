@@ -1,5 +1,11 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
+
+/** Account pages are private — never index them. */
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 import { Container } from "@/components/shared/container";
 

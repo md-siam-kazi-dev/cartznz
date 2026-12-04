@@ -3,6 +3,10 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
 import { Providers } from "./providers";
+import { APP_URL } from "@/constants";
+
+const SITE_DESCRIPTION =
+  "Cartznz is a global single-vendor store. Prices in USD, payments by Stripe.";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,12 +19,26 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // metadataBase makes relative canonical/OpenGraph URLs on child
+  // pages resolve against NEXT_PUBLIC_APP_URL (localhost by default).
+  metadataBase: new URL(APP_URL),
   title: {
     default: "Cartznz — Global Store",
     template: "%s | Cartznz",
   },
-  description:
-    "Cartznz is a global single-vendor store. Prices in USD, payments by Stripe.",
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "Cartznz",
+    title: "Cartznz — Global Store",
+    description: SITE_DESCRIPTION,
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Cartznz — Global Store",
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

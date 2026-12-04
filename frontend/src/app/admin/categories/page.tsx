@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { categoryService } from "@/services/category.service";
 import type { Category } from "@/types/product";
 

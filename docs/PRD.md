@@ -1746,7 +1746,7 @@ These are engineering targets, not guaranteed performance measurements.
 ### Frontend `.env.example`
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1
+BACKEND_API_URL=http://localhost:8080/api/v1
 
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```

@@ -15,7 +15,7 @@ import {
   productFormSchema,
   type ProductFormValues,
 } from "@/schemas/product";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { categoryService } from "@/services/category.service";
 import { productService } from "@/services/product.service";
 import type {

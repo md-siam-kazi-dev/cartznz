@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { loginSchema, type LoginInput } from "@/schemas/auth";
 import { authService } from "@/services/auth.service";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 
 const inputClass =
   "h-10 rounded-md border border-input bg-background px-3 text-sm";

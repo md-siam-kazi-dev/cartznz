@@ -16,6 +16,9 @@ backend/debug/
 .env
 .env.*
 !.env.example
+!.env.prod.example
+# MongoDB replica-set keyfile for compose.prod.yaml (secret!)
+secrets/
 *.local
 
 # Local file storage (development image uploads)

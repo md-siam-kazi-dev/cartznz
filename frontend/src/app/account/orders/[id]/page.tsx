@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { formatUsd } from "@/lib/utils";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { orderService } from "@/services/order.service";
 
 export default function AccountOrderDetailPage({

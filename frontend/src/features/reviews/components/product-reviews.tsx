@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { reviewService, type ReviewInput } from "@/services/review.service";
 import type { Review } from "@/types/admin";
 import { cn } from "@/lib/utils";

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import type { z } from "zod";
 
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { authService } from "@/services/auth.service";
 import { changePasswordSchema } from "@/schemas/auth";
 

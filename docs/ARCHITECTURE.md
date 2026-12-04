@@ -1629,8 +1629,10 @@ Invalidate product and category caches after relevant admin updates.
 
 ```env
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1
+BACKEND_API_URL=http://localhost:8080/api/v1
 ```
+
+`BACKEND_API_URL` is a **server-only** variable (no `NEXT_PUBLIC_` prefix): the frontend uses a BFF pattern — all API calls go through Next.js Server Actions backed by a server-only client — so the backend URL is never inlined into the browser bundle or visible to visitors.
 
 ## 17.2 Backend
 

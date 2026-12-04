@@ -12,7 +12,7 @@ import {
   type ForgotPasswordInput,
 } from "@/schemas/auth";
 import { authService } from "@/services/auth.service";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 
 export function ForgotPasswordForm() {
   const [sent, setSent] = useState(false);

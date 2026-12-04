@@ -1,23 +1,35 @@
-import { apiClient } from "@/services/api-client";
-import type { ServerCart } from "@/types/shop";
+import {
+  addCartItemAction,
+  applyCouponAction,
+  clearCartAction,
+  getCartAction,
+  mergeCartAction,
+  removeCartItemAction,
+  removeCouponAction,
+  updateCartItemAction,
+} from "@/actions/cart";
+import { unwrap } from "@/lib/api-error";
 
-/** Server cart endpoints — Phase 4. The server cart is authoritative
- *  for logged-in users: prices and stock are recomputed by the backend
- *  on every read. */
+/**
+ * Cart service — facade over the cart Server Actions (src/actions/cart.ts).
+ * The server cart is authoritative for logged-in users: prices and stock
+ * are recomputed by the backend on every read.
+ */
 export const cartService = {
-  get: () => apiClient.get<ServerCart>("/cart"),
-  addItem: (productId: string, variantId: string | null, quantity: number) =>
-    apiClient.post<ServerCart>("/cart/items", {
-      product_id: productId,
-      variant_id: variantId,
-      quantity,
-    }),
-  updateItem: (itemId: string, quantity: number) =>
-    apiClient.patch<ServerCart>(`/cart/items/${itemId}`, { quantity }),
-  removeItem: (itemId: string) => apiClient.delete<ServerCart>(`/cart/items/${itemId}`),
-  clear: () => apiClient.delete<ServerCart>("/cart"),
-  merge: (items: { product_id: string; variant_id: string | null; quantity: number }[]) =>
-    apiClient.post<ServerCart>("/cart/merge", { items }),
-  applyCoupon: (code: string) => apiClient.post<ServerCart>("/cart/coupon", { code }),
-  removeCoupon: () => apiClient.delete<ServerCart>("/cart/coupon"),
+  get: async () => unwrap(await getCartAction()),
+  addItem: async (
+    productId: string,
+    variantId: string | null,
+    quantity: number,
+  ) => unwrap(await addCartItemAction(productId, variantId, quantity)),
+  updateItem: async (itemId: string, quantity: number) =>
+    unwrap(await updateCartItemAction(itemId, quantity)),
+  removeItem: async (itemId: string) =>
+    unwrap(await removeCartItemAction(itemId)),
+  clear: async () => unwrap(await clearCartAction()),
+  merge: async (
+    items: { product_id: string; variant_id: string | null; quantity: number }[],
+  ) => unwrap(await mergeCartAction(items)),
+  applyCoupon: async (code: string) => unwrap(await applyCouponAction(code)),
+  removeCoupon: async () => unwrap(await removeCouponAction()),
 };

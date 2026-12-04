@@ -1,54 +1,51 @@
-import { API_BASE_URL, apiClient } from "@/services/api-client";
+import {
+  analyticsCartsAction,
+  analyticsCouponsAction,
+  analyticsCustomersAction,
+  analyticsInventoryAction,
+  analyticsProductsAction,
+  analyticsSalesAction,
+} from "@/actions/analytics";
+import { unwrap } from "@/lib/api-error";
 import type {
-  CartsReport,
-  CouponsReport,
-  CustomersReport,
   ExportType,
   Granularity,
-  InventoryReport,
-  ProductsReport,
   RangeParams,
-  SalesReport,
 } from "@/types/analytics";
 
-function rangeQuery(range: RangeParams): string {
-  return `from=${range.from}&to=${range.to}`;
-}
-
-/** Phase 6 analytics endpoints (admin only, authorized by the backend). */
+/**
+ * Analytics service — facade over the analytics Server Actions
+ * (src/actions/analytics.ts). Phase 6 analytics endpoints (admin only,
+ * authorized by the backend).
+ */
 export const analyticsService = {
-  sales: (range: RangeParams, granularity: Granularity) =>
-    apiClient.get<SalesReport>(
-      `/admin/analytics/sales?${rangeQuery(range)}&granularity=${granularity}`,
-    ),
+  sales: async (range: RangeParams, granularity: Granularity) =>
+    unwrap(await analyticsSalesAction(range, granularity)),
 
-  products: (range: RangeParams, limit = 50) =>
-    apiClient.get<ProductsReport>(
-      `/admin/analytics/products?${rangeQuery(range)}&limit=${limit}`,
-    ),
+  products: async (range: RangeParams, limit = 50) =>
+    unwrap(await analyticsProductsAction(range, limit)),
 
-  customers: (range: RangeParams) =>
-    apiClient.get<CustomersReport>(
-      `/admin/analytics/customers?${rangeQuery(range)}`,
-    ),
+  customers: async (range: RangeParams) =>
+    unwrap(await analyticsCustomersAction(range)),
 
-  inventory: (deadStockDays = 90) =>
-    apiClient.get<InventoryReport>(
-      `/admin/analytics/inventory?dead_stock_days=${deadStockDays}`,
-    ),
+  inventory: async (deadStockDays = 90) =>
+    unwrap(await analyticsInventoryAction(deadStockDays)),
 
-  coupons: (range: RangeParams) =>
-    apiClient.get<CouponsReport>(
-      `/admin/analytics/coupons?${rangeQuery(range)}`,
-    ),
+  coupons: async (range: RangeParams) =>
+    unwrap(await analyticsCouponsAction(range)),
 
-  carts: () => apiClient.get<CartsReport>(`/admin/analytics/carts`),
+  carts: async () => unwrap(await analyticsCartsAction()),
 };
 
 /**
- * Download a CSV export. The apiClient only speaks JSON, so this uses
- * fetch directly with the same cookie credentials and a single
- * refresh-and-retry on 401, mirroring the apiClient behaviour.
+ * Download a CSV export.
+ *
+ * This is deliberately NOT a Server Action: actions return serialized
+ * values and cannot stream a file download. Instead the browser hits
+ * the Route Handler at /api/exports/[type] on this Next.js origin,
+ * which calls the backend server-side (with cookie forwarding and
+ * refresh-on-401) and streams the CSV back. The browser never sees the
+ * backend URL — only this app's own /api route.
  */
 export async function downloadAnalyticsCsv(
   type: ExportType,
@@ -56,29 +53,14 @@ export async function downloadAnalyticsCsv(
   granularity?: Granularity,
 ): Promise<void> {
   const params = new URLSearchParams({
-    type,
     from: range.from,
     to: range.to,
   });
   if (type === "sales" && granularity) {
     params.set("granularity", granularity);
   }
-  const path = `/admin/analytics/export?${params.toString()}`;
 
-  let response = await fetch(`${API_BASE_URL}${path}`, {
-    credentials: "include",
-  });
-  if (response.status === 401) {
-    const refreshed = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    }).catch(() => null);
-    if (refreshed?.ok) {
-      response = await fetch(`${API_BASE_URL}${path}`, {
-        credentials: "include",
-      });
-    }
-  }
+  const response = await fetch(`/api/exports/${type}?${params.toString()}`);
   if (!response.ok) {
     throw new Error(`Export failed with status ${response.status}`);
   }

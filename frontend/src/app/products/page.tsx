@@ -18,6 +18,8 @@ import type { ProductListParams, ProductSort } from "@/types/product";
 export const metadata = {
   title: "Shop all products",
   description: "Browse the Cartznz catalog. All prices in USD.",
+  // Filter/sort query strings canonicalize to the plain listing URL.
+  alternates: { canonical: "/products" },
 };
 
 const SORTS: ProductSort[] = [

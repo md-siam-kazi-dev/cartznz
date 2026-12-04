@@ -1,13 +1,20 @@
-import { apiClient } from "@/services/api-client";
-import type { ServerCart, WishlistData } from "@/types/shop";
+import {
+  addWishlistAction,
+  getWishlistAction,
+  moveWishlistToCartAction,
+  removeWishlistAction,
+} from "@/actions/wishlist";
+import { unwrap } from "@/lib/api-error";
 
-/** Wishlist endpoints — Phase 4 (logged-in users only). */
+/**
+ * Wishlist service — facade over the wishlist Server Actions
+ * (src/actions/wishlist.ts). Logged-in users only.
+ */
 export const wishlistService = {
-  get: () => apiClient.get<WishlistData>("/wishlist"),
-  add: (productId: string) =>
-    apiClient.post<WishlistData>("/wishlist", { product_id: productId }),
-  remove: (productId: string) =>
-    apiClient.delete<WishlistData>(`/wishlist/${productId}`),
-  moveToCart: (productId: string) =>
-    apiClient.post<ServerCart>(`/wishlist/${productId}/move-to-cart`),
+  get: async () => unwrap(await getWishlistAction()),
+  add: async (productId: string) => unwrap(await addWishlistAction(productId)),
+  remove: async (productId: string) =>
+    unwrap(await removeWishlistAction(productId)),
+  moveToCart: async (productId: string) =>
+    unwrap(await moveWishlistToCartAction(productId)),
 };

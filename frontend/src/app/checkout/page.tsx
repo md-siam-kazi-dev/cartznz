@@ -13,7 +13,7 @@ import { AddressForm } from "@/features/account/components/address-form";
 import { StripePaymentForm } from "@/features/checkout/components/stripe-payment-form";
 import { useCart } from "@/hooks/use-cart";
 import { formatUsd } from "@/lib/utils";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { addressService } from "@/services/address.service";
 import { orderService } from "@/services/order.service";
 import type { AddressInput, CreateOrderResult, OrderPreview } from "@/types/shop";

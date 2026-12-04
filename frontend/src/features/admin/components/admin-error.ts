@@ -1,4 +1,4 @@
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 
 /** Human-readable admin API errors: a 403 means the signed-in user is
  *  not an admin (or nobody is signed in) — say so honestly. */

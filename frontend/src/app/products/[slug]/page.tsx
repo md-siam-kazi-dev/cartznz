@@ -9,7 +9,7 @@ import { Header } from "@/components/storefront/header";
 import { ProductDetail } from "@/features/products/components/product-detail";
 import { ProductReviews } from "@/features/reviews/components/product-reviews";
 import { ProductGrid } from "@/features/products/components/product-grid";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { productService } from "@/services/product.service";
 import type { Product } from "@/types/product";
 
@@ -40,11 +40,21 @@ export async function generateMetadata({
     title,
     description,
     keywords: product.seo.keywords,
+    // Canonical product URL (resolves against metadataBase) — filter
+    // or tracking query strings must not create duplicate listings.
+    alternates: { canonical: `/products/${product.slug}` },
     openGraph: {
       title,
       description,
       type: "website",
+      url: `/products/${product.slug}`,
       images: primary ? [{ url: primary.url, alt: primary.alt }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: primary ? [primary.url] : undefined,
     },
   };
 }

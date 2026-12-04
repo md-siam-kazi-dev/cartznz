@@ -10,7 +10,7 @@ import { PriceDisplay } from "@/components/shared/price-display";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useWishlist } from "@/hooks/use-wishlist";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { wishlistService } from "@/services/wishlist.service";
 import { isInStock } from "@/types/product";
 

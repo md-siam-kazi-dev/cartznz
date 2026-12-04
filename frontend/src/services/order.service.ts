@@ -1,16 +1,23 @@
-import { apiClient } from "@/services/api-client";
-import type { Paginated } from "@/types/api";
+import {
+  cancelOrderAction,
+  createOrderAction,
+  getOrderAction,
+  getOrderTrackingAction,
+  listOrdersAction,
+  previewOrderAction,
+} from "@/actions/orders";
+import { unwrap } from "@/lib/api-error";
 import type {
   AddressInput,
   AddressSelection,
-  CreateOrderResult,
-  Order,
-  OrderPreview,
-  OrderTracking,
 } from "@/types/shop";
 
-/** Order + checkout endpoints — Phase 4. Order creation requires an
- *  Idempotency-Key header so a retry returns the original order. */
+/**
+ * Order + checkout service — facade over the order Server Actions
+ * (src/actions/orders.ts). Order creation requires an Idempotency-Key
+ * header so a retry returns the original order; the action forwards it
+ * to the backend server-side.
+ */
 export interface CreateOrderInput {
   address_id?: string;
   shipping_address?: AddressInput;
@@ -18,24 +25,16 @@ export interface CreateOrderInput {
 }
 
 export const orderService = {
-  preview: (selection: AddressSelection, couponCode?: string) =>
-    apiClient.post<OrderPreview>("/orders/preview", {
-      ...selection,
-      coupon_code: couponCode,
-    }),
-  create: (
+  preview: async (selection: AddressSelection, couponCode?: string) =>
+    unwrap(await previewOrderAction(selection, couponCode)),
+  create: async (
     selection: AddressSelection,
     idempotencyKey: string,
     customerNote?: string,
-  ) =>
-    apiClient.postWithHeaders<CreateOrderResult>(
-      "/orders",
-      { ...selection, customer_note: customerNote },
-      { "Idempotency-Key": idempotencyKey },
-    ),
-  list: (page = 1, limit = 20) =>
-    apiClient.get<Paginated<Order>>(`/orders?page=${page}&limit=${limit}`),
-  get: (id: string) => apiClient.get<Order>(`/orders/${id}`),
-  tracking: (id: string) => apiClient.get<OrderTracking>(`/orders/${id}/tracking`),
-  cancel: (id: string) => apiClient.post<Order>(`/orders/${id}/cancel`),
+  ) => unwrap(await createOrderAction(selection, idempotencyKey, customerNote)),
+  list: async (page = 1, limit = 20) =>
+    unwrap(await listOrdersAction(page, limit)),
+  get: async (id: string) => unwrap(await getOrderAction(id)),
+  tracking: async (id: string) => unwrap(await getOrderTrackingAction(id)),
+  cancel: async (id: string) => unwrap(await cancelOrderAction(id)),
 };

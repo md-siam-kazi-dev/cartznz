@@ -11,7 +11,7 @@ import {
   AddressForm,
   addressToInput,
 } from "@/features/account/components/address-form";
-import { ApiError } from "@/services/api-client";
+import { ApiError } from "@/lib/api-error";
 import { addressService } from "@/services/address.service";
 import type { Address, AddressInput } from "@/types/shop";
 
