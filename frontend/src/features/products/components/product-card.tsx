@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingCart } from "lucide-react";
-import { toast } from "sonner";
+import { Heart, ShoppingCart } from "lucide-react";
 
 import { PriceDisplay } from "@/components/shared/price-display";
 import { Button } from "@/components/ui/button";
-import { useCartStore } from "@/stores/cart-store";
+import { useCart } from "@/hooks/use-cart";
+import { useWishlist } from "@/hooks/use-wishlist";
+import { cn } from "@/lib/utils";
 import {
   discountPercent,
   isInStock,
@@ -17,7 +18,9 @@ import {
 import { RatingStars } from "./rating-stars";
 
 export function ProductCard({ product }: { product: Product }) {
-  const addItem = useCartStore((state) => state.addItem);
+  const { add } = useCart();
+  const wishlist = useWishlist();
+  const wished = wishlist.isWished(product.id);
   const primary =
     product.images.find((img) => img.is_primary) ?? product.images[0];
   const discount = discountPercent(product.price, product.compare_at_price);
@@ -27,14 +30,13 @@ export function ProductCard({ product }: { product: Product }) {
   const needsVariant = product.has_variants;
 
   function onAddToCart() {
-    addItem({
+    void add({
       productId: product.id,
       variantId: null,
       name: product.name,
       image: primary?.url ?? null,
       unitPriceCents: product.price,
     });
-    toast.success(`${product.name} added to cart`);
   }
 
   return (
@@ -60,6 +62,16 @@ export function ProductCard({ product }: { product: Product }) {
             -{discount}%
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => void wishlist.toggle(product.id, product.name)}
+          aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/90 shadow-sm transition hover:bg-background"
+        >
+          <Heart
+            className={cn("h-4 w-4", wished && "fill-destructive text-destructive")}
+          />
+        </button>
       </Link>
       <div className="flex flex-1 flex-col gap-2 p-4">
         <Link

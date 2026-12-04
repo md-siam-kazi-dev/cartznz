@@ -47,6 +47,48 @@ cargo run          # http://localhost:8080 — GET /health, GET /ready
 
 ## Status
 
+**Phase 4 — Shopping system: complete.**
+
+- Backend: address book (`/api/v1/addresses`, strictly own addresses,
+  default-address rules); server cart (`/api/v1/cart`) enriched with
+  current product data — prices and stock are always recomputed from
+  the database, never trusted from the client — with guest-cart merge
+  and coupon apply/remove validated per DATABASE.md §14; wishlist
+  (`/api/v1/wishlist`) with move-to-cart; a shared pricing service
+  (integer USD cents, percentage discounts with max caps, fixed
+  discounts clamped to the subtotal, minimum-order rules, flat shipping
+  `SHIPPING_FLAT_RATE_CENTS` default 999, free at/above
+  `FREE_SHIPPING_THRESHOLD_CENTS` default 7500 measured after discount,
+  tax field present and 0); orders (`/api/v1/orders`) with preview,
+  idempotency-key-required creation (replays return the original
+  order), atomic inventory reservations with rollback, immutable
+  item/pricing/address snapshots, `CZ-YYYYMMDD-000001` order numbers
+  from an atomic counters collection, order history/tracking, and
+  customer cancel for unpaid pending orders (paid orders return 409 —
+  refunds are the Phase 5 admin flow); payments via Stripe
+  (`infrastructure/payment.rs`, mirroring the storage trait pattern):
+  PaymentIntent creation over the Stripe REST API, and a webhook
+  (`POST /api/v1/payments/webhook/stripe`) that verifies the
+  `Stripe-Signature` header manually (HMAC-SHA256, 300s tolerance,
+  constant-time compare), deduplicates events via a `stripe_events`
+  collection, converts reservations to sales on
+  `payment_intent.succeeded`, and releases reservations + restores
+  coupon usage on failure/cancellation. Without `STRIPE_SECRET_KEY`,
+  checkout fails with 501 `PAYMENT_NOT_CONFIGURED` before any order is
+  written; without the webhook secret the webhook returns 501.
+- Frontend: unified cart state (guests use the persisted local cart;
+  logged-in users get the authoritative server cart, with the guest
+  cart merged once at login), `/cart` with coupon UI and honest
+  server error messages, `/wishlist` with heart toggles on product
+  cards/detail, a customer account area (`/account` overview, orders
+  list + detail with tracking timeline and cancel, address book,
+  security/change-password), and `/checkout` — saved/inline address,
+  server pricing preview, order placement with an idempotency key,
+  Stripe Payment Element, and a `/checkout/confirmation` page that
+  polls the order and honestly shows paid / pending (awaiting webhook)
+  / failed. When `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is unset,
+  checkout shows a clear "payments are not configured" state.
+
 **Phase 3 — Product system (catalog): complete.**
 
 - Backend: full category module (public list/detail; admin CRUD with
@@ -83,15 +125,20 @@ rotation, Argon2id, RBAC, `seed_admin`). **Phase 1 — Foundation:
 complete.**
 
 Verification: backend `cargo build` passes and `cargo test` passes
-(35 unit tests — the 14 from Phase 2 plus slug, product validation,
-discount, query-parsing/sort, inventory-math and storage-signature
-tests; all DB-free by design); frontend `npm run lint` passes with no
-errors or warnings and `npm run build` passes (routes `/`, `/products`,
-`/products/[slug]`, `/admin/products`, `/admin/products/new`,
-`/admin/products/[id]/edit`, `/admin/categories` all build). MongoDB
-was not run on the build VM (no Docker/mongod there), so live catalog
-flows (CRUD, search, seeding) against a real database are not yet
-tested.
+(64 unit tests — the 35 through Phase 3 plus pricing math (discount
+caps, fixed-vs-percentage coupons, free-shipping edge at exactly
+7500), coupon rule validation, cart stock validation, order
+cancel-eligibility and order-number formatting, reservation
+availability math, idempotency-key requirement, and Stripe webhook
+signature verification with correctly-signed, tampered and expired
+payloads; all DB-free by design); frontend `npm run lint` passes and
+`npm run build` passes (24 routes, including `/cart`, `/wishlist`,
+`/account/*`, `/checkout` and `/checkout/confirmation`). MongoDB AND
+Stripe were not live on the build VM (no Docker/mongod there, and no
+Stripe keys), so checkout and webhook flows are verified by unit
+tests (including signature verification) and builds — not live
+end-to-end runs. Live catalog flows against a real database also
+remain untested for the same reason.
 
-Next: Phase 4 — shopping system (cart, wishlist, addresses, checkout,
-orders, Stripe payments).
+Next: Phase 5 — Admin dashboard (overview, order management, customer
+management, review moderation, coupon management).

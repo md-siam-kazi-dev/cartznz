@@ -29,8 +29,60 @@ repositories, added per phase), shared code in `src/common/`
 (errors, response envelopes, pagination), config in `src/config/`,
 database setup in `src/database/`.
 
-Phase 1 (foundation), Phase 2 (authentication) and Phase 3 (catalog)
+Phase 1 (foundation), Phase 2 (authentication), Phase 3 (catalog) and
+Phase 4 (shopping: cart, wishlist, addresses, orders, Stripe payments)
 are complete.
+
+## Shopping (Phase 4)
+
+Addresses: `GET/POST /api/v1/addresses`, `PATCH/DELETE
+/api/v1/addresses/:id` (own only — another user's id is a 404; first
+address becomes default, setting a default unsets the others, deleting
+the default promotes the oldest remaining).
+
+Cart: `GET /api/v1/cart` (enriched with current product data; prices
+and stock always recomputed), `POST /api/v1/cart/items`,
+`PATCH/DELETE /api/v1/cart/items/:itemId`, `DELETE /api/v1/cart`,
+`POST /api/v1/cart/merge` (guest-cart merge, quantities capped at
+available stock), `POST/DELETE /api/v1/cart/coupon` (validated per
+DATABASE.md §14).
+
+Wishlist: `GET /api/v1/wishlist`, `POST /api/v1/wishlist` (idempotent
+add), `DELETE /api/v1/wishlist/:productId`,
+`POST /api/v1/wishlist/:productId/move-to-cart`.
+
+Orders: `POST /api/v1/orders/preview` (pricing + stock validation, no
+writes), `POST /api/v1/orders` (requires an `Idempotency-Key` header —
+400 without it, replays return the original order; reserves inventory
+atomically per line with rollback, snapshots items/pricing/address,
+creates the Stripe PaymentIntent, and only then clears the cart — a
+Stripe failure cancels the just-created order and releases
+reservations, so there are no orphan pending orders), `GET
+/api/v1/orders`, `GET /api/v1/orders/:id` (another user's order is a
+403), `GET /api/v1/orders/:id/tracking`, `POST
+/api/v1/orders/:id/cancel` (pending + unpaid/failed only; paid orders
+return 409 — refunds are the Phase 5 admin flow).
+
+Payments: `POST /api/v1/payments/webhook/stripe` (no auth — the
+`Stripe-Signature` HMAC-SHA256 verification is the auth; 300s
+tolerance, constant-time compare, raw body). `payment_intent.succeeded`
+marks the payment/order paid and converts reservations into sales
+(inventory movement `sale`); `payment_intent.payment_failed` /
+`canceled` fail the payment, cancel the order, release reservations
+and restore coupon usage. Processed event ids are recorded in
+`stripe_events`, so duplicate deliveries return 200 without
+re-applying effects; unknown event types return 200 ignored. Without
+`STRIPE_SECRET_KEY`, order creation fails with 501
+`PAYMENT_NOT_CONFIGURED` before any writes; without
+`STRIPE_WEBHOOK_SECRET` the webhook returns 501. Refund creation exists
+in `infrastructure/payment.rs` for the Phase 5 admin flow.
+
+Pricing lives in `src/modules/orders/pricing.rs` (pure, unit-tested):
+integer USD cents, percentage discount with max cap or fixed discount
+clamped to the subtotal, minimum-order checks, flat shipping from
+`SHIPPING_FLAT_RATE_CENTS` (default 999), free at/above
+`FREE_SHIPPING_THRESHOLD_CENTS` (default 7500) measured on the
+post-discount subtotal, tax 0 (disabled in store settings).
 
 ## Catalog (Phase 3)
 
@@ -51,8 +103,9 @@ sorts `newest`, `price_asc`, `price_desc`, `best_selling`,
 
 Notes:
 
-- `best_selling` has no order data to rank by until Phase 4; it falls
-  back to featured-first, then newest (documented in
+- `best_selling` ranks by recorded sales once orders exist (Phase 4
+  added the order system); until sales data accumulates it falls back
+  to featured-first, then newest (documented in
   `src/modules/products/query.rs`).
 - Variant SKU uniqueness is enforced in the product service — a
   MongoDB multikey index cannot guarantee it (see

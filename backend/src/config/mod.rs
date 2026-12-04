@@ -31,6 +31,10 @@ pub struct AppConfig {
     /// Stripe is the sole payment provider (global store, USD only).
     pub stripe_secret_key: Option<String>,
     pub stripe_webhook_secret: Option<String>,
+    /// Flat shipping rate in USD cents (Phase 4 pricing service).
+    pub shipping_flat_rate_cents: i64,
+    /// Orders at/above this post-discount subtotal (USD cents) ship free.
+    pub free_shipping_threshold_cents: i64,
 }
 
 fn var_or(key: &str, default: &str) -> String {
@@ -107,6 +111,8 @@ impl AppConfig {
             stripe_webhook_secret: std::env::var("STRIPE_WEBHOOK_SECRET")
                 .ok()
                 .filter(|v| !v.is_empty()),
+            shipping_flat_rate_cents: parse_or("SHIPPING_FLAT_RATE_CENTS", 999i64)?,
+            free_shipping_threshold_cents: parse_or("FREE_SHIPPING_THRESHOLD_CENTS", 7500i64)?,
         })
     }
 

@@ -176,6 +176,144 @@ pub async fn init_indexes(db: &Database) -> anyhow::Result<()> {
         .await
         .context("inventory_movements.product index")?;
 
+    // --- Shopping (Phase 4): carts, wishlists, addresses, orders,
+    // payments, counters, coupon redemptions, stripe events ---
+    // DATABASE.md sections 8–12, 20 and 22.
+    let carts = db.collection::<mongodb::bson::Document>("carts");
+    carts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "userId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("carts.userId index")?;
+
+    let wishlists = db.collection::<mongodb::bson::Document>("wishlists");
+    wishlists
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "userId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("wishlists.userId index")?;
+
+    let addresses = db.collection::<mongodb::bson::Document>("addresses");
+    addresses
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "userId": 1, "isDefault": 1 })
+                .build(),
+        )
+        .await
+        .context("addresses.user index")?;
+
+    let orders = db.collection::<mongodb::bson::Document>("orders");
+    for (keys, unique, label) in [
+        (doc! { "orderNumber": 1 }, true, "orders.orderNumber index"),
+        (doc! { "userId": 1, "createdAt": -1 }, false, "orders.user index"),
+        (
+            doc! { "orderStatus": 1, "createdAt": -1 },
+            false,
+            "orders.status index",
+        ),
+        (doc! { "paymentStatus": 1 }, false, "orders.paymentStatus index"),
+        (
+            doc! { "userId": 1, "idempotencyKey": 1 },
+            true,
+            "orders.idempotency index",
+        ),
+    ] {
+        let model = if unique {
+            IndexModel::builder()
+                .keys(keys)
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build()
+        } else {
+            IndexModel::builder().keys(keys).build()
+        };
+        orders.create_index(model).await.context(label)?;
+    }
+
+    let payments = db.collection::<mongodb::bson::Document>("payments");
+    payments
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "orderId": 1, "createdAt": -1 })
+                .build(),
+        )
+        .await
+        .context("payments.order index")?;
+    payments
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "providerTransactionId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .partial_filter_expression(
+                            doc! { "providerTransactionId": { "$type": "string" } },
+                        )
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("payments.providerTransactionId index")?;
+
+    let redemptions = db.collection::<mongodb::bson::Document>("coupon_redemptions");
+    redemptions
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "couponId": 1, "userId": 1, "orderId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("coupon_redemptions.compound index")?;
+    redemptions
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "orderId": 1 })
+                .build(),
+        )
+        .await
+        .context("coupon_redemptions.order index")?;
+
+    let stripe_events = db.collection::<mongodb::bson::Document>("stripe_events");
+    stripe_events
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "eventId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("stripe_events.eventId index")?;
+
     let resets = db.collection::<mongodb::bson::Document>("password_reset_tokens");
     resets
         .create_index(

@@ -66,6 +66,8 @@ mod tests {
             cloudinary_api_secret: None,
             stripe_secret_key: None,
             stripe_webhook_secret: None,
+            shipping_flat_rate_cents: 999,
+            free_shipping_threshold_cents: 7500,
         }
     }
 

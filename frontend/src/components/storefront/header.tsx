@@ -3,7 +3,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShoppingCart } from "lucide-react";
+import { Heart, ShoppingCart } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -12,10 +12,10 @@ import { SearchBox } from "@/components/storefront/search-box";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { authService } from "@/services/auth.service";
-import { useCartCount } from "@/stores/cart-store";
+import { useCart } from "@/hooks/use-cart";
 
 export function Header() {
-  const count = useCartCount();
+  const { count } = useCart();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: user, isLoading } = useCurrentUser();
@@ -53,9 +53,12 @@ export function Header() {
           {!isLoading &&
             (user ? (
               <>
-                <span className="hidden text-sm text-muted-foreground sm:inline">
+                <Link
+                  href="/account"
+                  className="hidden text-sm font-medium underline-offset-4 hover:underline sm:inline"
+                >
                   {user.name}
-                </span>
+                </Link>
                 <Button variant="ghost" size="sm" onClick={onLogout}>
                   Logout
                 </Button>
@@ -73,6 +76,13 @@ export function Header() {
                 </Button>
               </>
             ))}
+          <Link
+            href="/wishlist"
+            className="relative inline-flex items-center gap-2 text-sm font-medium"
+            aria-label="Wishlist"
+          >
+            <Heart className="h-5 w-5" />
+          </Link>
           <Link
             href="/cart"
             className="relative inline-flex items-center gap-2 text-sm font-medium"

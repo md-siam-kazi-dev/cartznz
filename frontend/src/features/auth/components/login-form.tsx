@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,6 +17,13 @@ const inputClass =
 
 export function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  // Only honor same-site relative return paths.
+  const nextParam = searchParams.get("next");
+  const nextPath =
+    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+      ? nextParam
+      : "/";
   const queryClient = useQueryClient();
   const {
     register,
@@ -29,7 +36,7 @@ export function LoginForm() {
       const user = await authService.login(values);
       queryClient.setQueryData(["auth", "me"], user);
       toast.success(`Welcome back, ${user.name}`);
-      router.push("/");
+      router.push(nextPath);
       router.refresh();
     } catch (error) {
       toast.error(

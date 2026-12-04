@@ -18,8 +18,8 @@ pub enum AppError {
     NotFound(String),
     #[error("conflict: {0}")]
     Conflict(String),
-    #[error("insufficient stock")]
-    InsufficientStock,
+    #[error("insufficient stock: {0}")]
+    InsufficientStock(String),
     #[error("database error: {0}")]
     Database(String),
     #[error("service unavailable: {0}")]
@@ -28,6 +28,10 @@ pub enum AppError {
     TooManyRequests(String),
     #[error("image storage is not configured: {0}")]
     StorageNotConfigured(String),
+    #[error("payment provider is not configured: {0}")]
+    PaymentNotConfigured(String),
+    #[error("bad request: {0}")]
+    BadRequest(String),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -39,10 +43,14 @@ impl AppError {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
-            Self::Conflict(_) | Self::InsufficientStock => StatusCode::CONFLICT,
+            Self::Conflict(_) => StatusCode::CONFLICT,
+            Self::InsufficientStock(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
-            Self::StorageNotConfigured(_) => StatusCode::NOT_IMPLEMENTED,
+            Self::StorageNotConfigured(_) | Self::PaymentNotConfigured(_) => {
+                StatusCode::NOT_IMPLEMENTED
+            }
+            Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -54,10 +62,12 @@ impl AppError {
             Self::Forbidden => "FORBIDDEN",
             Self::NotFound(_) => "NOT_FOUND",
             Self::Conflict(_) => "CONFLICT",
-            Self::InsufficientStock => "INSUFFICIENT_STOCK",
+            Self::InsufficientStock(_) => "INSUFFICIENT_STOCK",
             Self::ServiceUnavailable(_) => "SERVICE_UNAVAILABLE",
             Self::TooManyRequests(_) => "RATE_LIMITED",
             Self::StorageNotConfigured(_) => "IMAGE_STORAGE_NOT_CONFIGURED",
+            Self::PaymentNotConfigured(_) => "PAYMENT_NOT_CONFIGURED",
+            Self::BadRequest(_) => "BAD_REQUEST",
             Self::Database(_) => "DATABASE_ERROR",
             Self::Internal(_) => "INTERNAL_SERVER_ERROR",
         }

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { LoginForm } from "@/features/auth/components/login-form";
@@ -13,7 +14,9 @@ export default function LoginPage() {
           Sign in to your Cartznz account.
         </p>
       </div>
-      <LoginForm />
+      <Suspense fallback={null}>
+        <LoginForm />
+      </Suspense>
     </>
   );
 }

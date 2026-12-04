@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ShoppingCart } from "lucide-react";
+import { Heart, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 
 import { PriceDisplay } from "@/components/shared/price-display";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useCartStore } from "@/stores/cart-store";
+import { useCart } from "@/hooks/use-cart";
+import { useWishlist } from "@/hooks/use-wishlist";
 import {
   availableQuantity,
   discountPercent,
@@ -20,7 +21,9 @@ import {
 import { RatingStars } from "./rating-stars";
 
 export function ProductDetail({ product }: { product: Product }) {
-  const addItem = useCartStore((state) => state.addItem);
+  const { add } = useCart();
+  const wishlist = useWishlist();
+  const wished = wishlist.isWished(product.id);
   const images = useMemo(
     () => [...product.images].sort((a, b) => a.sort_order - b.sort_order),
     [product.images],
@@ -58,7 +61,7 @@ export function ProductDetail({ product }: { product: Product }) {
       return;
     }
     const primary = images.find((i) => i.is_primary) ?? images[0];
-    addItem(
+    void add(
       {
         productId: product.id,
         variantId: variant?.id ?? null,
@@ -68,7 +71,6 @@ export function ProductDetail({ product }: { product: Product }) {
       },
       quantity,
     );
-    toast.success(`${product.name} added to cart`);
   }
 
   const main = images[selectedImage];
@@ -209,6 +211,15 @@ export function ProductDetail({ product }: { product: Product }) {
           </label>
           <Button size="lg" disabled={!canAdd} onClick={onAddToCart}>
             <ShoppingCart /> Add to cart
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={() => void wishlist.toggle(product.id, product.name)}
+            aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+          >
+            <Heart className={cn(wished && "fill-destructive text-destructive")} />
+            {wished ? "Saved" : "Save"}
           </Button>
         </div>
         {needsVariant && !variant && (
