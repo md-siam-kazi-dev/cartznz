@@ -8,6 +8,9 @@ Project PRD v1.0
 
 Single-vendor e-commerce platform · December 2026
 
+> **Scope (updated 2026-12-04):** Cartznz is a **global** store. All prices are in **USD only**, and all payments are processed through **Stripe only** — no cash on delivery and no local/regional payment methods.
+
+
 ### 1\. Project overview
 
 Cartznz is a modern, full-stack, single-vendor e-commerce platform where customers can browse products, search, add items to their cart, place orders, make payments, submit reviews, and track deliveries.
@@ -429,25 +432,26 @@ Required customer information:
 
 * Email (optional if your business rules allow it).
 
-* Division.
+* Address line 1.
 
-* District.
+* Address line 2 (optional).
 
-* Area.
+* City.
 
-* Full delivery address.
+* State / Province / Region.
+
+* Postal code (ZIP).
+
+* Country.
 
 Payment methods:
 
-| Method                 | Priority                              |
-| ---------------------- | ------------------------------------- |
-| Cash on Delivery (COD) | MVP                                   |
-| bKash                  | Phase 2                               |
-| Nagad                  | Phase 2                               |
-| SSLCommerz             | Phase 2                               |
-| Stripe                 | Optional, for international customers |
+| Method                          | Priority |
+| ------------------------------- | -------- |
+| Stripe — card payments          | MVP      |
+| Stripe — Apple Pay / Google Pay | Phase 2  |
 
-For Bangladesh, display all prices in BDT (৳).
+Cartznz is a global store: display all prices in USD ($) only, and process every payment through Stripe. There is no cash on delivery.
 
 ### 5.6 Customer account dashboard
 
@@ -877,8 +881,8 @@ Example:
 ```text
 Code: CARTZNZ10
 Discount: 10%
-Minimum order: ৳1,000
-Maximum discount: ৳300
+Minimum order: $50.00
+Maximum discount: $15.00
 Usage limit: 100
 ```
 
@@ -1108,7 +1112,7 @@ cartznz
   "_id": "ObjectId",
   "name": "John Doe",
   "email": "john@example.com",
-  "phone": "+8801XXXXXXXXX",
+  "phone": "+15551234567",
   "password_hash": "argon2id_hash",
   "role": "customer",
   "is_active": true,
@@ -1188,16 +1192,19 @@ For products with variants, inventory should be tracked at the variant level rat
   ],
   "shipping_address": {
     "name": "John Doe",
-    "phone": "+8801XXXXXXXXX",
-    "district": "Dhaka",
-    "address": "Example delivery address"
+    "phone": "+15551234567",
+    "city": "Austin",
+    "state": "TX",
+    "postal_code": "78701",
+    "country": "US",
+    "address": "1200 Congress Ave"
   },
   "subtotal": 3998,
   "discount": 200,
   "shipping_fee": 100,
   "total": 3898,
-  "payment_method": "cod",
-  "payment_status": "unpaid",
+  "payment_method": "stripe_card",
+  "payment_status": "pending",
   "order_status": "pending",
   "status_history": [],
   "created_at": "ISODate",
@@ -1257,7 +1264,7 @@ Set up MongoDB TTL indexes for expiration cleanup, while still checking expirati
 
 * Use MongoDB transactions where supported for operations involving multiple collections.
 
-* Store money as integer minor units (for BDT, integer taka is sufficient if fractional amounts are not supported).
+* Store money as integer minor units — for USD, integer cents (e.g. $19.99 = 1999). Never use floating-point values for money.
 
 * Store timestamps in UTC.
 
@@ -1434,7 +1441,7 @@ When a customer places an order:
 
 Use an idempotency key for order creation to prevent duplicate orders from repeated submissions.
 
-For COD orders, define when stock is deducted and how long an order can remain pending. For online payments, implement inventory reservation with expiration and safe restoration after failed payments.
+For Stripe payments, reserve inventory when the order is created and give the reservation an expiration: confirm the reservation when Stripe confirms payment (via webhook), and release the stock safely if the Payment Intent fails, is cancelled, or expires.
 
 ### 10.2 Inventory consistency
 
@@ -1767,6 +1774,10 @@ COOKIE_SAME_SITE=lax
 ARGON2_MEMORY_COST=19456
 ARGON2_ITERATIONS=2
 ARGON2_PARALLELISM=1
+
+STRIPE_SECRET_KEY=replace_with_stripe_secret_key
+STRIPE_WEBHOOK_SECRET=replace_with_stripe_webhook_secret
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=replace_with_stripe_publishable_key
 ```
 
 Use production-grade secrets from a secret manager. Never commit `.env` files.
@@ -1835,7 +1846,7 @@ Recommended tools:
 | Customer tries admin endpoint                 | HTTP 403                        |
 | Unauthenticated user tries protected endpoint | HTTP 401                        |
 | Admin creates product                         | Product saved                   |
-| Customer places COD order                     | Order created                   |
+| Customer pays with Stripe                     | Order created, payment pending until webhook confirms |
 | Customer orders unavailable stock             | Request rejected                |
 | Customer views another user's order           | Access denied                   |
 | Admin replies to review                       | Reply displayed publicly        |
@@ -1911,7 +1922,7 @@ I recommend building Cartznz in phases instead of implementing everything simult
 
     * Order creation.
 
-    * COD payments.
+    * Stripe payments (Payment Intents + webhooks).
 
     * Stock management.
 
@@ -1981,7 +1992,7 @@ flowchart TD
     V -->|HTTPS REST API| A[Rust Axum Backend]
     A --> M[(MongoDB Atlas)]
     A --> I[Cloudinary / Image Storage]
-    A --> P[Payment Gateway]
+    A --> P[Stripe]
     A --> E[Email / Notification Service]
     A --> L[Logging and Monitoring]
 ```
@@ -1994,7 +2005,7 @@ Suggested services:
 | Backend    | Railway, Fly.io or VPS |
 | Database   | MongoDB Atlas          |
 | Images     | Cloudinary             |
-| Domain     | Hostinger              |
+| Domain     | Cloudflare (or any global registrar)              |
 | Email      | Resend                 |
 | Monitoring | Sentry                 |
 
@@ -2012,7 +2023,7 @@ To prevent scope creep, these should be your first release priorities.
 | Categories                |     |        |
 | Product search            |     |        |
 | Shopping cart             |     |        |
-| COD checkout              |     |        |
+| Stripe checkout           |     |        |
 | Order management          |     |        |
 | Inventory management      |     |        |
 | Reviews and admin replies |     |        |
@@ -2043,7 +2054,7 @@ Cartznz MVP is ready for production when:
 
 * Cart calculations are performed on the backend.
 
-* Customers can successfully place COD orders.
+* Customers can successfully pay by card through Stripe, with payment confirmed by webhook.
 
 * Inventory cannot be oversold.
 

@@ -8,7 +8,8 @@
 **Backend:** Rust + Axum  
 **Database:** MongoDB  
 **Authentication:** Custom JWT Authentication  
-**Primary Currency:** BDT (৳)  
+**Primary Currency:** USD ($) — global store, USD only  
+**Payments:** Stripe only  
 **Repository Structure:** Monorepo with separate frontend and backend applications
 
 ---
@@ -76,7 +77,7 @@ flowchart TB
         Mongo[(MongoDB)]
         Images[Cloudinary / Image Storage]
         Email[Email Provider]
-        Payment[Payment Gateway]
+        Payment[Stripe]
         Logs[Logging and Monitoring]
     end
 
@@ -788,13 +789,13 @@ Other modules should interact through well-defined service interfaces.
 
 ## 5.4 Money Representation
 
-Use integer BDT values for monetary amounts when the store does not support fractional taka.
+Use integer USD cents for all monetary amounts (e.g. $19.99 is stored as 1999).
 
 Example:
 
 ```json
 {
-  "currency": "BDT",
+  "currency": "USD",
   "unit_amount": 1999,
   "quantity": 2,
   "subtotal": 3998
@@ -1211,11 +1212,12 @@ For online payments:
 - Confirm reservations after verified payment.
 - Release reservations after failed or expired payments.
 
-For COD:
+For Stripe payments:
 
-- Define when stock is reserved and committed.
-- Avoid allowing indefinite pending orders to block inventory.
-- Restore stock after eligible cancellations.
+- Reserve stock when checkout creates the Payment Intent.
+- Avoid allowing indefinite payment-pending orders to block inventory — expire reservations after a configurable window.
+- Confirm the reservation only when Stripe's webhook confirms payment; release it on failure, cancellation, or expiry.
+- Restore stock after eligible cancellations and refunds.
 
 Every inventory change must create an inventory movement record.
 
@@ -1223,16 +1225,14 @@ Every inventory change must create an inventory movement record.
 
 # 9. Payment Architecture
 
-Payment integrations must be implemented through a provider abstraction.
+Payments are processed exclusively through Stripe. Keep the Stripe integration behind a thin provider module so its API details stay in one place.
 
 ```text
 infrastructure/
 └── payment/
     ├── mod.rs
     ├── provider.rs
-    ├── sslcommerz.rs
-    ├── bkash.rs
-    └── nagad.rs
+    └── stripe.rs
 ```
 
 Define a common payment provider interface.
@@ -1246,12 +1246,10 @@ Responsibilities:
 - Handle refunds.
 - Reconcile payment status.
 
-Supported methods:
+Supported methods (all through Stripe):
 
-- Cash on Delivery.
-- bKash.
-- Nagad.
-- SSLCommerz.
+- Card payments (Stripe Payment Intents).
+- Apple Pay and Google Pay, when enabled in Stripe.
 
 ## 9.1 Payment Security
 
@@ -1664,7 +1662,9 @@ CLOUDINARY_API_SECRET=
 
 EMAIL_PROVIDER_API_KEY=
 
-PAYMENT_PROVIDER_SECRET=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
 ```
 
 Production secrets must be stored in a secure secrets manager.
@@ -1700,7 +1700,7 @@ Recommended services:
 | Backend | Railway, Fly.io or VPS |
 | Database | MongoDB Atlas |
 | Images | Cloudinary |
-| Domain | Hostinger |
+| Domain | Cloudflare (or any global registrar) |
 | Email | Resend |
 | Monitoring | Sentry |
 
@@ -1816,7 +1816,7 @@ Development must proceed in controlled stages.
 - Checkout.
 - Order creation.
 - Inventory management.
-- COD payment flow.
+- Stripe payment flow (Payment Intent, webhook confirmation, refunds).
 
 ## Phase 5: Administration
 

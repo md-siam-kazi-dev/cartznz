@@ -6,7 +6,10 @@
 **Frontend:** Next.js  
 **Authentication:** Custom JWT Authentication  
 **Architecture:** Single-vendor e-commerce  
-**Document Version:** 1.0
+**Document Version:** 1.1
+
+> **Scope (updated 2026-12-04):** Cartznz is a **global** store. All prices are in **USD only**, and all payments are processed through **Stripe only** — no cash on delivery and no local/regional payment methods.
+
 
 ---
 
@@ -125,18 +128,18 @@ In Rust, use the MongoDB BSON `ObjectId` type.
 
 Never use floating-point numbers for money.
 
-For BDT, store amounts in poisha.
+For USD, store amounts in cents.
 
 Example:
 
 ```json
 {
   "price": 150000,
-  "currency": "BDT"
+  "currency": "USD"
 }
 ```
 
-This represents ৳1,500.00.
+This represents $1,500.00.
 
 Recommended money representation:
 
@@ -150,7 +153,7 @@ Recommended money representation:
 
 All monetary values must use the same currency and smallest-unit convention.
 
-If multi-currency support is introduced later, store the currency code with each monetary amount.
+Cartznz is USD-only: every monetary value is in USD cents, and `currency` is always `"USD"`.
 
 ## 3.3 Timestamps
 
@@ -217,7 +220,7 @@ Stores customer and administrator account information.
   "_id": "ObjectId",
   "name": "Siam",
   "email": "customer@example.com",
-  "phone": "+8801XXXXXXXXX",
+  "phone": "+15551234567",
   "passwordHash": "argon2id_hash",
   "role": "customer",
   "avatar": null,
@@ -375,7 +378,7 @@ Stores all products available in the Cartznz store.
 
   "price": 250000,
   "compareAtPrice": 300000,
-  "currency": "BDT",
+  "currency": "USD",
 
   "hasVariants": false,
 
@@ -434,7 +437,7 @@ Stores all products available in the Cartznz store.
 | `categoryId` | ObjectId | Category reference |
 | `sku` | String | Product SKU |
 | `images` | Array | Product images |
-| `price` | Int64 | Price in poisha |
+| `price` | Int64 | Price in cents (USD) |
 | `compareAtPrice` | Int64/null | Original/reference price |
 | `currency` | String | Currency code |
 | `hasVariants` | Boolean | Variant availability |
@@ -640,15 +643,15 @@ Stores customer delivery addresses.
   "userId": "ObjectId",
 
   "fullName": "Customer Name",
-  "phone": "+8801XXXXXXXXX",
+  "phone": "+15551234567",
 
-  "addressLine1": "House 12, Road 5",
+  "addressLine1": "1200 Congress Ave",
   "addressLine2": null,
 
-  "city": "Dhaka",
-  "district": "Dhaka",
-  "postalCode": "1207",
-  "country": "Bangladesh",
+  "city": "Austin",
+  "state": "TX",
+  "postalCode": "78701",
+  "country": "US",
 
   "label": "Home",
   "isDefault": true,
@@ -712,7 +715,7 @@ Never depend exclusively on the current product document to reconstruct an old o
     "shippingCost": 6000,
     "tax": 0,
     "total": 456000,
-    "currency": "BDT"
+    "currency": "USD"
   },
 
   "coupon": {
@@ -722,16 +725,16 @@ Never depend exclusively on the current product document to reconstruct an old o
 
   "shippingAddress": {
     "fullName": "Customer Name",
-    "phone": "+8801XXXXXXXXX",
-    "addressLine1": "House 12, Road 5",
+    "phone": "+15551234567",
+    "addressLine1": "1200 Congress Ave",
     "addressLine2": null,
-    "city": "Dhaka",
-    "district": "Dhaka",
-    "postalCode": "1207",
-    "country": "Bangladesh"
+    "city": "Austin",
+    "state": "TX",
+    "postalCode": "78701",
+    "country": "US"
   },
 
-  "paymentMethod": "cod",
+  "paymentMethod": "stripe_card",
 
   "paymentStatus": "pending",
 
@@ -875,14 +878,14 @@ Stores payment attempts and payment provider information.
   "orderId": "ObjectId",
   "userId": "ObjectId",
 
-  "paymentMethod": "cod",
+  "paymentMethod": "stripe_card",
 
-  "provider": null,
+  "provider": "stripe",
 
-  "providerTransactionId": null,
+  "providerTransactionId": "pi_...",
 
   "amount": 456000,
-  "currency": "BDT",
+  "currency": "USD",
 
   "status": "pending",
 
@@ -897,16 +900,17 @@ Stores payment attempts and payment provider information.
 
 ## 12.2 Payment Methods
 
-Initial supported payment methods:
+Cartznz accepts payments through Stripe only.
+
+Supported payment method values:
 
 ```text
-cod
-bkash
-nagad
-sslcommerz
+stripe_card
+stripe_apple_pay
+stripe_google_pay
 ```
 
-Only enable online methods after their provider integration has been configured and verified.
+`provider` is always `stripe`, and `providerTransactionId` stores the Stripe Payment Intent ID (`pi_...`). A payment is only marked `paid` after Stripe's webhook confirms it server-side.
 
 ## 12.3 Payment Security
 
@@ -1252,14 +1256,14 @@ Stores store-wide configuration.
 
   "value": {
     "storeName": "Cartznz",
-    "currency": "BDT",
-    "country": "Bangladesh",
+    "currency": "USD",
+    "market": "Global",
     "supportEmail": "support@example.com",
     "supportPhone": null,
 
     "shipping": {
-      "defaultShippingCost": 6000,
-      "freeShippingThreshold": 200000
+      "defaultShippingCost": 999,
+      "freeShippingThreshold": 7500
     },
 
     "tax": {
@@ -1721,7 +1725,7 @@ Use conditional atomic updates so two concurrent checkout requests cannot reserv
 
 For orders awaiting online payment, define a reservation expiration policy and implement a background job to release expired reservations.
 
-For COD orders, define when inventory becomes committed and how cancellations are handled.
+For Stripe orders, inventory is reserved while the Payment Intent is pending; it becomes committed when Stripe's webhook confirms payment, and the reservation is released if the payment fails, is cancelled, or expires.
 
 ---
 

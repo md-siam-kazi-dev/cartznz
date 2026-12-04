@@ -7,7 +7,8 @@
 **Design Approach:** Modern, Minimal, Premium E-commerce  
 **Frontend:** Next.js, TypeScript, Tailwind CSS, shadcn/ui  
 **Icons:** Lucide React  
-**Primary Currency:** BDT (৳)  
+**Primary Currency:** USD ($) — global store, USD only  
+**Payments:** Stripe only  
 **Target Devices:** Desktop, Tablet, Mobile
 
 ---
@@ -625,7 +626,7 @@ Product card structure:
 │ Product Name             │
 │ ★ 4.5 (20 reviews)       │
 │                          │
-│ ৳1,999   ৳2,499          │
+│ $19.99   $24.99          │
 │                          │
 │ [Add to Cart]            │
 └──────────────────────────┘
@@ -724,8 +725,8 @@ Features:
 Example:
 
 ```text
-৳1,999
-৳2,499
+$19.99
+$24.99
 Save 20%
 ```
 
@@ -857,10 +858,12 @@ Fields:
 
 - Full name.
 - Phone number.
-- Division.
-- District.
-- Area.
-- Full address.
+- Address line 1.
+- Address line 2 (optional).
+- City.
+- State / Province / Region.
+- Postal code (ZIP).
+- Country.
 - Optional delivery instructions.
 
 Requirements:
@@ -873,16 +876,11 @@ Requirements:
 
 ## 11.3 Payment Selection
 
-Display available payment methods:
+All payments are processed through Stripe — there are no other payment methods and no cash on delivery.
 
-- Cash on Delivery.
-- bKash.
-- Nagad.
-- SSLCommerz.
-
-Only show payment methods that are actually configured and available.
-
-Use radio cards with clear descriptions.
+- Render the Stripe Payment Element for card entry; never handle raw card numbers in Cartznz UI.
+- Apple Pay / Google Pay buttons may appear through Stripe when enabled and supported by the customer's device.
+- Show a clear payment-pending state until the backend confirms payment via Stripe webhook.
 
 ## 11.4 Checkout Confirmation
 
@@ -972,7 +970,7 @@ Address cards should display:
 - Name.
 - Phone.
 - Address.
-- District.
+- City, State, Postal code, Country.
 - Default address indicator.
 - Edit action.
 - Delete action.
@@ -1124,7 +1122,7 @@ KPI card structure:
 ┌──────────────────────────────┐
 │ Total Revenue                │
 │                              │
-│ ৳125,000                     │
+│ $125,000                     │
 │                              │
 │ +12.5% compared to period    │
 └──────────────────────────────┘
