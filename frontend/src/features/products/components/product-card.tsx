@@ -1,29 +1,106 @@
+"use client";
+
 import Link from "next/link";
+import { ShoppingCart } from "lucide-react";
+import { toast } from "sonner";
 
 import { PriceDisplay } from "@/components/shared/price-display";
-import type { Product } from "@/types/product";
+import { Button } from "@/components/ui/button";
+import { useCartStore } from "@/stores/cart-store";
+import {
+  discountPercent,
+  isInStock,
+  isLowStock,
+  type Product,
+} from "@/types/product";
+
+import { RatingStars } from "./rating-stars";
 
 export function ProductCard({ product }: { product: Product }) {
-  const primary = product.images.find((img) => img.is_primary) ?? product.images[0];
+  const addItem = useCartStore((state) => state.addItem);
+  const primary =
+    product.images.find((img) => img.is_primary) ?? product.images[0];
+  const discount = discountPercent(product.price, product.compare_at_price);
+  const inStock = isInStock(product);
+  const lowStock = inStock && isLowStock(product);
+  // Variant products must pick a variant on the detail page first.
+  const needsVariant = product.has_variants;
+
+  function onAddToCart() {
+    addItem({
+      productId: product.id,
+      variantId: null,
+      name: product.name,
+      image: primary?.url ?? null,
+      unitPriceCents: product.price,
+    });
+    toast.success(`${product.name} added to cart`);
+  }
+
   return (
-    <Link
-      href={`/products/${product.slug}`}
-      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card"
-    >
-      {primary && (
-        // Plain img: product image hosts are configured in Phase 3.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={primary.url}
-          alt={primary.alt}
-          className="aspect-square w-full object-cover"
-          loading="lazy"
-        />
-      )}
+    <div className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <Link href={`/products/${product.slug}`} className="relative block">
+        {primary ? (
+          // Plain img: image hosts come from the catalog data (storage
+          // provider URLs), so next/image remote patterns don't apply.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={primary.url}
+            alt={primary.alt}
+            className="aspect-square w-full object-cover"
+            loading="lazy"
+          />
+        ) : (
+          <div className="flex aspect-square w-full items-center justify-center bg-muted text-sm text-muted-foreground">
+            No image
+          </div>
+        )}
+        {discount != null && (
+          <span className="absolute left-2 top-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">
+            -{discount}%
+          </span>
+        )}
+      </Link>
       <div className="flex flex-1 flex-col gap-2 p-4">
-        <span className="font-medium leading-snug">{product.name}</span>
-        <PriceDisplay cents={product.price} compareAtCents={product.sale_price} />
+        <Link
+          href={`/products/${product.slug}`}
+          className="font-medium leading-snug hover:underline"
+        >
+          {product.name}
+        </Link>
+        <RatingStars average={product.rating.average} count={product.rating.count} />
+        <PriceDisplay
+          cents={product.price}
+          compareAtCents={product.compare_at_price}
+        />
+        <span
+          className={
+            !inStock
+              ? "text-xs font-medium text-destructive"
+              : lowStock
+                ? "text-xs font-medium text-warning"
+                : "text-xs font-medium text-success"
+          }
+        >
+          {!inStock ? "Out of stock" : lowStock ? "Low stock" : "In stock"}
+        </span>
+        <div className="mt-auto pt-2">
+          {needsVariant ? (
+            <Button asChild variant="outline" size="sm" className="w-full">
+              <Link href={`/products/${product.slug}`}>Choose options</Link>
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              className="w-full"
+              disabled={!inStock}
+              onClick={onAddToCart}
+            >
+              <ShoppingCart /> Add to cart
+            </Button>
+          )}
+        </div>
       </div>
-    </Link>
+    </div>
   );
 }

@@ -1,28 +1,269 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { CreditCard, Globe2, RotateCcw, ShieldCheck } from "lucide-react";
+
 import { Container } from "@/components/shared/container";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Footer } from "@/components/storefront/footer";
 import { Header } from "@/components/storefront/header";
 import { Button } from "@/components/ui/button";
+import { ProductGrid } from "@/features/products/components/product-grid";
+import { categoryService } from "@/services/category.service";
+import { productService } from "@/services/product.service";
+import type { Category, Product } from "@/types/product";
+
+// Catalog data comes from the API at request time; nothing is baked in
+// at build time and no product data is hardcoded anywhere on this page.
+// The data sections live in <CatalogSections> behind a Suspense
+// boundary (Next 16 Cache Components pattern for uncached data).
+
+/** Fetch a section's data, returning null when the API is unreachable. */
+async function tryFetch<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch {
+    return null;
+  }
+}
+
+function ProductSection({
+  title,
+  products,
+  viewAllHref,
+}: {
+  title: string;
+  products: Product[] | null;
+  viewAllHref: string;
+}) {
+  return (
+    <section className="py-10">
+      <Container>
+        <div className="mb-6 flex items-end justify-between">
+          <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+          <Link
+            href={viewAllHref}
+            className="text-sm font-medium underline-offset-4 hover:underline"
+          >
+            View all
+          </Link>
+        </div>
+        {products === null ? (
+          <EmptyState
+            title="Could not load products"
+            description="The store API is unreachable right now. Please try again shortly."
+          />
+        ) : products.length === 0 ? (
+          <EmptyState
+            title="Nothing here yet"
+            description="Products will appear in this section as the catalog grows."
+          />
+        ) : (
+          <ProductGrid products={products} />
+        )}
+      </Container>
+    </section>
+  );
+}
+
+async function CatalogSections() {
+  const [categories, featured, newest, bestSelling] = await Promise.all([
+    tryFetch(() => categoryService.list()),
+    tryFetch(() => productService.featured()),
+    tryFetch(() => productService.list({ sort: "newest", limit: 8 })),
+    tryFetch(() => productService.bestSelling()),
+  ]);
+  const topCategories: Category[] = (categories ?? []).filter(
+    (c) => c.parent_id === null,
+  );
+
+  return (
+    <>
+        {/* Category showcase */}
+        <section id="categories" className="py-10">
+          <Container>
+            <h2 className="mb-6 text-2xl font-semibold tracking-tight">
+              Shop by category
+            </h2>
+            {categories === null ? (
+              <EmptyState
+                title="Could not load categories"
+                description="The store API is unreachable right now. Please try again shortly."
+              />
+            ) : topCategories.length === 0 ? (
+              <EmptyState
+                title="No categories yet"
+                description="Categories will appear here once the catalog is set up."
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+                {topCategories.map((category) => (
+                  <Link
+                    key={category.id}
+                    href={`/products?category=${category.slug}`}
+                    className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 hover:bg-accent"
+                  >
+                    {category.image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={category.image}
+                        alt={category.name}
+                        className="aspect-video w-full rounded-lg object-cover"
+                        loading="lazy"
+                      />
+                    )}
+                    <span className="font-medium">{category.name}</span>
+                    {category.description && (
+                      <span className="text-sm text-muted-foreground">
+                        {category.description}
+                      </span>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Container>
+        </section>
+
+        <ProductSection
+          title="Featured products"
+          products={featured}
+          viewAllHref="/products?featured=true"
+        />
+        <ProductSection
+          title="New arrivals"
+          products={newest?.items ?? null}
+          viewAllHref="/products?sort=newest"
+        />
+
+        {/* Promotional banner */}
+        <section className="py-6">
+          <Container>
+            <div className="flex flex-col items-start gap-3 rounded-2xl bg-primary p-8 text-primary-foreground sm:p-10">
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Sale picks, refreshed regularly
+              </h2>
+              <p className="max-w-lg text-primary-foreground/80">
+                Discounted products across the store — every price in USD,
+                every discount calculated from the real compare-at price.
+              </p>
+              <Button asChild variant="secondary" size="lg">
+                <Link href="/products?onSale=true">Shop the sale</Link>
+              </Button>
+            </div>
+          </Container>
+        </section>
+
+        <ProductSection
+          title="Best sellers"
+          products={bestSelling}
+          viewAllHref="/products?sort=best_selling"
+        />
+    </>
+  );
+}
 
 export default function Home() {
   return (
     <>
       <Header />
       <main className="flex flex-1 flex-col">
-        <Container className="flex flex-1 flex-col items-start justify-center gap-6 py-24">
-          <p className="text-sm font-medium uppercase tracking-widest text-muted-foreground">
-            Global store · USD · Stripe
-          </p>
-          <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-            Discover products worth shopping for.
-          </h1>
-          <p className="max-w-xl text-lg text-muted-foreground">
-            Our store is under construction. We are setting up the catalog —
-            check back soon for the opening.
-          </p>
-          <Button size="lg" disabled>
-            Shop now — opening soon
-          </Button>
-        </Container>
+        {/* Hero — DESIGN.md section 7.3 */}
+        <section className="border-b border-border">
+          <Container className="flex flex-col items-start gap-6 py-16 sm:py-24">
+            <p className="text-sm font-medium uppercase tracking-widest text-muted-foreground">
+              Global store · USD · Stripe
+            </p>
+            <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+              Discover products worth shopping for.
+            </h1>
+            <p className="max-w-xl text-lg text-muted-foreground">
+              Explore our latest collection — clear prices in USD, secure
+              checkout, and delivery wherever you are.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg">
+                <Link href="/products">Shop now</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <Link href="#categories">Explore categories</Link>
+              </Button>
+            </div>
+          </Container>
+        </section>
+
+        <Suspense
+          fallback={
+            <Container className="py-10">
+              <p className="text-sm text-muted-foreground">Loading the catalog…</p>
+            </Container>
+          }
+        >
+          <CatalogSections />
+        </Suspense>
+
+        {/* Trust section */}
+        <section className="border-t border-border py-10">
+          <Container className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                icon: CreditCard,
+                title: "Secure checkout",
+                text: "Payments are processed by Stripe. We never see or store your card number.",
+              },
+              {
+                icon: Globe2,
+                title: "Global delivery",
+                text: "We ship internationally, with tracking on every order.",
+              },
+              {
+                icon: RotateCcw,
+                title: "Easy returns",
+                text: "Changed your mind? Return eligible items within the return window.",
+              },
+              {
+                icon: ShieldCheck,
+                title: "Clear USD pricing",
+                text: "One currency, no surprises — the price you see is the price you pay.",
+              },
+            ].map(({ icon: Icon, title, text }) => (
+              <div key={title} className="flex flex-col gap-2">
+                <Icon className="h-6 w-6" />
+                <h3 className="font-medium">{title}</h3>
+                <p className="text-sm text-muted-foreground">{text}</p>
+              </div>
+            ))}
+          </Container>
+        </section>
+
+        {/* Newsletter — UI only. There is no newsletter backend yet, so
+            the form is honestly disabled instead of faking a signup. */}
+        <section className="border-t border-border py-10">
+          <Container className="flex flex-col items-start gap-4">
+            <h2 className="text-2xl font-semibold tracking-tight">
+              Get store updates
+            </h2>
+            <p className="max-w-md text-muted-foreground">
+              New arrivals and sale announcements, by email. We only use
+              your address for store updates.
+            </p>
+            <form className="flex w-full max-w-md gap-2">
+              <input
+                type="email"
+                disabled
+                placeholder="you@example.com"
+                aria-label="Email address"
+                className="h-10 flex-1 rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
+              />
+              <Button type="submit" disabled>
+                Subscribe
+              </Button>
+            </form>
+            <p className="text-xs text-muted-foreground">
+              Newsletter signup is coming soon — subscriptions are not being
+              collected yet.
+            </p>
+          </Container>
+        </section>
       </main>
       <Footer />
     </>

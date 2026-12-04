@@ -22,6 +22,12 @@ pub struct AppConfig {
     pub argon2_parallelism: u32,
     /// Lifetime of a password-reset token, in seconds (default 1 hour).
     pub password_reset_expiry: u64,
+    /// Cloudinary image storage (Phase 3). All three must be set for
+    /// signed product-image uploads; when absent, the upload-signature
+    /// endpoint reports IMAGE_STORAGE_NOT_CONFIGURED.
+    pub cloudinary_cloud_name: Option<String>,
+    pub cloudinary_api_key: Option<String>,
+    pub cloudinary_api_secret: Option<String>,
     /// Stripe is the sole payment provider (global store, USD only).
     pub stripe_secret_key: Option<String>,
     pub stripe_webhook_secret: Option<String>,
@@ -86,6 +92,15 @@ impl AppConfig {
             argon2_iterations: parse_or("ARGON2_ITERATIONS", 2u32)?,
             argon2_parallelism: parse_or("ARGON2_PARALLELISM", 1u32)?,
             password_reset_expiry: parse_or("PASSWORD_RESET_EXPIRY", 3600u64)?,
+            cloudinary_cloud_name: std::env::var("CLOUDINARY_CLOUD_NAME")
+                .ok()
+                .filter(|v| !v.is_empty()),
+            cloudinary_api_key: std::env::var("CLOUDINARY_API_KEY")
+                .ok()
+                .filter(|v| !v.is_empty()),
+            cloudinary_api_secret: std::env::var("CLOUDINARY_API_SECRET")
+                .ok()
+                .filter(|v| !v.is_empty()),
             stripe_secret_key: std::env::var("STRIPE_SECRET_KEY")
                 .ok()
                 .filter(|v| !v.is_empty()),

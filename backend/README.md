@@ -29,8 +29,57 @@ repositories, added per phase), shared code in `src/common/`
 (errors, response envelopes, pagination), config in `src/config/`,
 database setup in `src/database/`.
 
-Phase 1 (foundation) and Phase 2 (authentication) are complete; the
-catalog arrives in Phase 3.
+Phase 1 (foundation), Phase 2 (authentication) and Phase 3 (catalog)
+are complete.
+
+## Catalog (Phase 3)
+
+Categories: `GET /api/v1/categories`, `GET /api/v1/categories/:slug`
+(public); `GET/POST /api/v1/admin/categories`,
+`PATCH/DELETE /api/v1/admin/categories/:id` (admin — delete is blocked
+with 409 while products or subcategories reference the category).
+
+Products: `GET /api/v1/products` (filters `q`, `category`, `minPrice`,
+`maxPrice` in cents, `availability`, `minRating`, `onSale`, `featured`;
+sorts `newest`, `price_asc`, `price_desc`, `best_selling`,
+`highest_rated`, `recommended`; `page`/`limit` pagination),
+`GET /api/v1/products/featured`, `GET /api/v1/products/best-selling`,
+`GET /api/v1/products/:slug`, `GET /api/v1/products/:slug/related`
+(public, active products only); `GET/POST /api/v1/admin/products`,
+`GET/PATCH/DELETE /api/v1/admin/products/:id` (DELETE archives),
+`PATCH /api/v1/admin/products/:id/status` (admin).
+
+Notes:
+
+- `best_selling` has no order data to rank by until Phase 4; it falls
+  back to featured-first, then newest (documented in
+  `src/modules/products/query.rs`).
+- Variant SKU uniqueness is enforced in the product service — a
+  MongoDB multikey index cannot guarantee it (see
+  `src/modules/products/repository.rs`).
+- Inventory: `POST /api/v1/admin/products/:id/inventory/adjust`
+  accepts exactly one of `delta` / `newQuantity` plus a required
+  `reason`, records an `inventory_movements` entry, and rejects
+  results below zero or below the reserved quantity.
+  `GET /api/v1/admin/inventory/low-stock` lists products/variants at
+  or below their low-stock threshold.
+- Images: products store image URLs only. Direct browser uploads use
+  Cloudinary signed uploads — set `CLOUDINARY_CLOUD_NAME`,
+  `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`, then call
+  `POST /api/v1/admin/products/images/upload-signature`. Until those
+  are set the endpoint returns 501 `IMAGE_STORAGE_NOT_CONFIGURED`;
+  it never fabricates a signature.
+
+### Seeding a dev catalog
+
+```bash
+cargo run --bin seed_catalog
+```
+
+Dev only: inserts 3 categories (Electronics, Fashion, Home & Living)
+with 2 subcategories (Smartphones, Laptops) and 6 sample products in
+USD cents — **only when the products collection is empty**; on any
+database that already has products it is a no-op.
 
 ## Authentication (Phase 2)
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShoppingCart } from "lucide-react";
@@ -7,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { Container } from "@/components/shared/container";
+import { SearchBox } from "@/components/storefront/search-box";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { authService } from "@/services/auth.service";
@@ -34,11 +36,20 @@ export function Header() {
 
   return (
     <header className="border-b border-border">
-      <Container className="flex h-16 items-center justify-between">
-        <Link href="/" className="text-lg font-bold tracking-tight">
+      <Container className="flex h-16 items-center gap-6">
+        <Link href="/" className="shrink-0 text-lg font-bold tracking-tight">
           CARTZNZ
         </Link>
-        <nav className="flex items-center gap-4">
+        <Link
+          href="/products"
+          className="hidden shrink-0 text-sm font-medium underline-offset-4 hover:underline sm:inline"
+        >
+          Shop
+        </Link>
+        <Suspense fallback={null}>
+          <SearchBox />
+        </Suspense>
+        <nav className="ml-auto flex shrink-0 items-center gap-4">
           {!isLoading &&
             (user ? (
               <>

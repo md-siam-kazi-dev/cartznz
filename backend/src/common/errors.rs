@@ -26,6 +26,8 @@ pub enum AppError {
     ServiceUnavailable(String),
     #[error("too many requests: {0}")]
     TooManyRequests(String),
+    #[error("image storage is not configured: {0}")]
+    StorageNotConfigured(String),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -40,6 +42,7 @@ impl AppError {
             Self::Conflict(_) | Self::InsufficientStock => StatusCode::CONFLICT,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
+            Self::StorageNotConfigured(_) => StatusCode::NOT_IMPLEMENTED,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -54,6 +57,7 @@ impl AppError {
             Self::InsufficientStock => "INSUFFICIENT_STOCK",
             Self::ServiceUnavailable(_) => "SERVICE_UNAVAILABLE",
             Self::TooManyRequests(_) => "RATE_LIMITED",
+            Self::StorageNotConfigured(_) => "IMAGE_STORAGE_NOT_CONFIGURED",
             Self::Database(_) => "DATABASE_ERROR",
             Self::Internal(_) => "INTERNAL_SERVER_ERROR",
         }

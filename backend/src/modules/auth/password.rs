@@ -61,6 +61,9 @@ mod tests {
             argon2_iterations: 2,
             argon2_parallelism: 1,
             password_reset_expiry: 3600,
+            cloudinary_cloud_name: None,
+            cloudinary_api_key: None,
+            cloudinary_api_secret: None,
             stripe_secret_key: None,
             stripe_webhook_secret: None,
         }
