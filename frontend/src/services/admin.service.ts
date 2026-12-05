@@ -2,6 +2,8 @@ import {
   adminCreateCouponAction,
   adminDeleteCouponAction,
   adminGetCustomerAction,
+  getSettingsAction,
+  updateSettingsAction,
   adminGetOrderAction,
   adminListCouponsAction,
   adminListCustomersAction,
@@ -16,7 +18,7 @@ import {
   adminUpdateOrderStatusAction,
 } from "@/actions/admin";
 import { unwrap } from "@/lib/api-error";
-import type { CouponInput } from "@/types/admin";
+import type { CouponInput, StoreSettings } from "@/types/admin";
 
 /**
  * Admin service — facade over the admin Server Actions
@@ -89,6 +91,12 @@ export const adminService = {
     unwrap(await adminUpdateCouponAction(id, input)),
 
   deleteCoupon: async (id: string) => unwrap(await adminDeleteCouponAction(id)),
+
+  // Settings ---------------------------------------------------------------
+  getSettings: async () => unwrap(await getSettingsAction()),
+
+  updateSettings: async (input: StoreSettings) =>
+    unwrap(await updateSettingsAction(input)),
 
   // Inventory ------------------------------------------------------------
   listInventory: async (params: { q?: string; low_stock_only?: boolean }) =>

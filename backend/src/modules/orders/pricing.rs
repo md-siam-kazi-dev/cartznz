@@ -1,7 +1,9 @@
 //! Server-side pricing — the ONLY place order totals are computed
 //! (PRD section 10.1, ARCHITECTURE.md section 8.3). The frontend may
 //! display estimates, but every cent charged comes from here. All
-//! amounts are integer USD cents; no floating point anywhere.
+//! amounts are integer USD cents; the only float is the tax *rate*
+//! (a percentage from the store settings), whose result is rounded
+//! back to whole cents.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,8 +19,9 @@ pub struct Pricing {
     pub subtotal: i64,
     pub discount: i64,
     pub shipping_cost: i64,
-    /// Tax is stored on every order for reporting; the store settings
-    /// ship with tax disabled, so it is 0 in Phase 4.
+    /// Tax is stored on every order for reporting. It comes from the
+    /// store settings (DATABASE.md section 18) and is 0 while tax is
+    /// disabled there — the default.
     pub tax: i64,
     pub total: i64,
     pub currency: String,
@@ -86,12 +89,36 @@ pub fn shipping_for(post_discount_subtotal: i64, flat_rate: i64, free_threshold:
     }
 }
 
+/// The pricing inputs that come from the store settings
+/// (DATABASE.md section 18). The caller resolves them from the
+/// stored settings document when one exists and falls back to the
+/// AppConfig env values (tax disabled) otherwise.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PricingConfig {
+    pub flat_rate_cents: i64,
+    pub free_threshold_cents: i64,
+    pub tax_enabled: bool,
+    /// Percentage rate, 0–100 (e.g. 7.5 means 7.5%).
+    pub tax_rate_percent: f64,
+}
+
+impl From<&AppConfig> for PricingConfig {
+    fn from(config: &AppConfig) -> Self {
+        Self {
+            flat_rate_cents: config.shipping_flat_rate_cents,
+            free_threshold_cents: config.free_shipping_threshold_cents,
+            tax_enabled: false,
+            tax_rate_percent: 0.0,
+        }
+    }
+}
+
 /// Full pricing for validated lines and an optional (already
 /// rule-validated) coupon.
 pub fn price_order(
     subtotal: i64,
     coupon: Option<&Coupon>,
-    config: &AppConfig,
+    config: &PricingConfig,
 ) -> AppResult<Pricing> {
     let discount = match coupon {
         Some(coupon) => compute_discount(coupon, subtotal)?,
@@ -99,10 +126,15 @@ pub fn price_order(
     };
     let shipping = shipping_for(
         subtotal - discount,
-        config.shipping_flat_rate_cents,
-        config.free_shipping_threshold_cents,
+        config.flat_rate_cents,
+        config.free_threshold_cents,
     );
-    let tax = 0;
+    // Tax applies to the discounted subtotal, rounded to whole cents.
+    let tax = if config.tax_enabled {
+        ((subtotal - discount) as f64 * config.tax_rate_percent / 100.0).round() as i64
+    } else {
+        0
+    };
     Ok(Pricing {
         subtotal,
         discount,
@@ -191,6 +223,90 @@ mod tests {
         assert_eq!(discount, 600);
         assert_eq!(shipping, 999);
         assert_eq!(subtotal - discount + shipping, 6_399);
+    }
+
+    fn default_pricing_config() -> PricingConfig {
+        // The section 18 defaults — identical to the legacy AppConfig
+        // env defaults (999 / 7500 / tax disabled).
+        PricingConfig {
+            flat_rate_cents: 999,
+            free_threshold_cents: 7_500,
+            tax_enabled: false,
+            tax_rate_percent: 0.0,
+        }
+    }
+
+    #[test]
+    fn price_order_defaults_reproduce_legacy_numbers() {
+        let config = default_pricing_config();
+        // Below the threshold: flat rate applies, tax stays 0.
+        let p = price_order(6_000, None, &config).unwrap();
+        assert_eq!(p.discount, 0);
+        assert_eq!(p.shipping_cost, 999);
+        assert_eq!(p.tax, 0);
+        assert_eq!(p.total, 6_999);
+        // At the threshold: free shipping.
+        let p = price_order(7_500, None, &config).unwrap();
+        assert_eq!(p.shipping_cost, 0);
+        assert_eq!(p.total, 7_500);
+        // With a coupon: 6000 - 10% = 5400 post-discount -> +999.
+        let p = price_order(6_000, Some(&coupon(TYPE_PERCENTAGE, 10)), &config).unwrap();
+        assert_eq!(p.discount, 600);
+        assert_eq!(p.shipping_cost, 999);
+        assert_eq!(p.tax, 0);
+        assert_eq!(p.total, 6_399);
+    }
+
+    #[test]
+    fn price_order_free_shipping_from_custom_threshold() {
+        let config = PricingConfig {
+            flat_rate_cents: 499,
+            free_threshold_cents: 5_000,
+            ..default_pricing_config()
+        };
+        let p = price_order(4_999, None, &config).unwrap();
+        assert_eq!(p.shipping_cost, 499);
+        assert_eq!(p.total, 5_498);
+        let p = price_order(5_000, None, &config).unwrap();
+        assert_eq!(p.shipping_cost, 0);
+        assert_eq!(p.total, 5_000);
+    }
+
+    #[test]
+    fn price_order_tax_on_discounted_subtotal() {
+        let config = PricingConfig {
+            tax_enabled: true,
+            tax_rate_percent: 7.5,
+            ..default_pricing_config()
+        };
+        // 10000 - 10% coupon = 9000 taxable; 7.5% of 9000 = 675.
+        // 9000 >= 7500 threshold -> free shipping.
+        let p = price_order(10_000, Some(&coupon(TYPE_PERCENTAGE, 10)), &config).unwrap();
+        assert_eq!(p.discount, 1_000);
+        assert_eq!(p.shipping_cost, 0);
+        assert_eq!(p.tax, 675);
+        assert_eq!(p.total, 9_675);
+    }
+
+    #[test]
+    fn price_order_tax_rounds_to_whole_cents() {
+        let config = PricingConfig {
+            tax_enabled: true,
+            tax_rate_percent: 10.0,
+            ..default_pricing_config()
+        };
+        // 10% of 3333 = 333.3 -> 333.
+        let p = price_order(3_333, None, &config).unwrap();
+        assert_eq!(p.tax, 333);
+        assert_eq!(p.total, 3_333 + 999 + 333);
+
+        // 5% of 1050 = 52.5 -> 53 (half rounds away from zero).
+        let config = PricingConfig {
+            tax_rate_percent: 5.0,
+            ..config
+        };
+        let p = price_order(1_050, None, &config).unwrap();
+        assert_eq!(p.tax, 53);
     }
 
     #[test]

@@ -17,6 +17,7 @@ use crate::{
             model::CouponRedemption, repository::CouponRepository, service::CouponService,
         },
         payments::service::PaymentService,
+        settings::{model::STORE_KEY, repository::SettingsRepository},
     },
 };
 
@@ -29,7 +30,7 @@ use super::{
         can_cancel, format_order_number, Order, OrderCoupon, OrderItem, ShippingInfo,
         StatusHistoryEntry, ORDER_CANCELLED, ORDER_PENDING, PAYMENT_PENDING,
     },
-    pricing::{self, Pricing},
+    pricing::{self, Pricing, PricingConfig},
     repository::OrderRepository,
     reservation::ReservationService,
 };
@@ -55,6 +56,7 @@ pub struct OrderService {
     coupon_repo: CouponRepository,
     reservations: ReservationService,
     payments: PaymentService,
+    settings: SettingsRepository,
     config: Arc<AppConfig>,
 }
 
@@ -68,6 +70,7 @@ impl OrderService {
             coupon_repo: CouponRepository::new(db),
             reservations: ReservationService::new(db),
             payments: PaymentService::new(db, config.clone()),
+            settings: SettingsRepository::new(db),
             config,
         }
     }
@@ -126,8 +129,23 @@ impl OrderService {
             ),
             None => None,
         };
-        let pricing = pricing::price_order(subtotal, coupon.as_ref(), &self.config)?;
+        let pricing = pricing::price_order(subtotal, coupon.as_ref(), &self.pricing_config().await?)?;
         Ok((lines, pricing, coupon))
+    }
+
+    /// Pricing inputs from the store settings document (DATABASE.md
+    /// section 18) when one has been saved; otherwise the AppConfig
+    /// env values for shipping with tax disabled.
+    async fn pricing_config(&self) -> AppResult<PricingConfig> {
+        match self.settings.find_by_key(STORE_KEY).await? {
+            Some(doc) => Ok(PricingConfig {
+                flat_rate_cents: doc.value.shipping.default_shipping_cost,
+                free_threshold_cents: doc.value.shipping.free_shipping_threshold,
+                tax_enabled: doc.value.tax.enabled,
+                tax_rate_percent: doc.value.tax.rate,
+            }),
+            None => Ok(PricingConfig::from(&*self.config)),
+        }
     }
 
     // -----------------------------------------------------------------

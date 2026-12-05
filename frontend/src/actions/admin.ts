@@ -14,6 +14,7 @@ import type {
   DashboardOverview,
   LowStockRow,
   RefundResult,
+  StoreSettings,
 } from "@/types/admin";
 import type { InventoryMovement } from "@/types/product";
 
@@ -159,6 +160,16 @@ export async function adminDeleteCouponAction(id: string) {
   return runAction(() =>
     backend.delete<{ deleted: boolean }>(`/admin/coupons/${id}`),
   );
+}
+
+// Settings -------------------------------------------------------------------
+
+export async function getSettingsAction() {
+  return runAction(() => backend.get<StoreSettings>("/admin/settings"));
+}
+
+export async function updateSettingsAction(input: StoreSettings) {
+  return runAction(() => backend.put<StoreSettings>("/admin/settings", input));
 }
 
 // Inventory ------------------------------------------------------------------

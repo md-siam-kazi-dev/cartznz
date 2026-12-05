@@ -302,5 +302,7 @@ export const backend = {
     backendRequest<T>(path, { method: "POST", body, headers }),
   patch: <T>(path: string, body?: unknown) =>
     backendRequest<T>(path, { method: "PATCH", body }),
+  put: <T>(path: string, body?: unknown) =>
+    backendRequest<T>(path, { method: "PUT", body }),
   delete: <T>(path: string) => backendRequest<T>(path, { method: "DELETE" }),
 };

@@ -177,6 +177,31 @@ export interface CouponInput {
   is_active?: boolean;
 }
 
+// --- Store settings -----------------------------------------------------------
+
+/** Store settings (DATABASE.md section 18). Unlike the DTOs above,
+ *  the settings API shape is camelCase, mirroring the Rust
+ *  `StoreSettings` model. Money is integer USD cents. */
+export interface StoreSettings {
+  storeName: string;
+  /** Always "USD" — the store sells in USD only. */
+  currency: string;
+  market: string;
+  supportEmail: string;
+  supportPhone: string | null;
+  shipping: {
+    /** Flat shipping charge, integer USD cents. */
+    defaultShippingCost: number;
+    /** Post-discount subtotal (cents) at or above which shipping is free. */
+    freeShippingThreshold: number;
+  };
+  tax: {
+    enabled: boolean;
+    /** Percentage rate, 0–100. */
+    rate: number;
+  };
+}
+
 // --- Reviews ------------------------------------------------------------------
 
 export interface StoreReply {
