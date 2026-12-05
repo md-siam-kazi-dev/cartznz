@@ -9,10 +9,14 @@ import { Eye, EyeOff } from "lucide-react";
  * props the auth forms pass to their inputs — including the
  * react-hook-form `register()` spread and its ref.
  *
- * The input keeps the caller's className untouched and gains `pr-10`
- * by plain concatenation (not the tw-merge `cn` helper, which would
- * drop the caller's `px-3` as a "conflicting" class — Tailwind's own
- * stylesheet order makes pr-* win over px-* for the right edge).
+ * The input keeps the caller's className untouched and gains `w-full
+ * pr-10` by plain concatenation (not the tw-merge `cn` helper, which
+ * would drop the caller's `px-3` as a "conflicting" class — Tailwind's
+ * own stylesheet order makes pr-* win over px-* for the right edge).
+ * `w-full` matters: the callers' input classes carry no width, relying
+ * on flex stretch — but inside this wrapper the input is no longer a
+ * flex item, so without w-full it shrinks to its intrinsic width and
+ * the eye button (anchored to the wrapper) lands outside the box.
  */
 type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
 
@@ -22,11 +26,11 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
     const Icon = visible ? EyeOff : Eye;
 
     return (
-      <div className="relative">
+      <div className="relative w-full">
         <input
           ref={ref}
           type={visible ? "text" : "password"}
-          className={`${className ?? ""} pr-10`.trim()}
+          className={`${className ?? ""} w-full pr-10`.trim()}
           {...props}
         />
         <button
