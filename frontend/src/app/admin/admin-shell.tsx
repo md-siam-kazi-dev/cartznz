@@ -71,12 +71,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Configuration",
     items: [
-      {
-        href: "/admin/settings",
-        label: "Store Settings",
-        icon: Settings,
-        disabledNote: "Phase 7",
-      },
+      { href: "/admin/settings", label: "Store Settings", icon: Settings },
     ],
   },
 ];
