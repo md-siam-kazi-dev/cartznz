@@ -277,15 +277,24 @@ pub fn parse_imgbb_response(body: &serde_json::Value) -> AppResult<UploadedImage
             "image upload failed: the storage provider returned an incomplete response".into(),
         ));
     }
-    let message = body
-        .get("error")
+    let error = body.get("error");
+    let message = error
         .and_then(|e| e.get("message"))
         .and_then(|m| m.as_str())
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(200).collect::<String>())
         .unwrap_or_else(|| "the storage provider rejected the upload".to_string());
+    // ImgBB error 103 ("You have been forbidden to use this website") is
+    // what it returns for images with a transparency (alpha) channel —
+    // verified live 2026-12-06: transparent PNGs are refused while the
+    // same image as JPEG or an opaque PNG uploads fine. Name the fix.
+    let hint = if error.and_then(|e| e.get("code")).and_then(|c| c.as_i64()) == Some(103) {
+        " — ImgBB refuses images with transparency; use a JPEG or a PNG without a transparent background"
+    } else {
+        ""
+    };
     Err(AppError::BadGateway(format!(
-        "image upload failed: {message}"
+        "image upload failed: {message}{hint}"
     )))
 }
 
@@ -404,6 +413,21 @@ mod tests {
         assert!(matches!(err, AppError::BadGateway(_)));
         assert_eq!(err.status(), axum::http::StatusCode::BAD_GATEWAY);
         assert!(err.to_string().contains("Invalid API key"));
+    }
+
+    #[test]
+    fn imgbb_forbidden_103_explains_the_transparency_rule() {
+        // Live-verified ImgBB behavior: error 103 is returned for
+        // images with a transparency channel; the surfaced message
+        // must tell the admin what to change.
+        let body = serde_json::json!({
+            "status_code": 400,
+            "error": { "message": "You have been forbidden to use this website.", "code": 103 },
+            "success": false
+        });
+        let err = parse_imgbb_response(&body).unwrap_err();
+        assert!(matches!(err, AppError::BadGateway(_)));
+        assert!(err.to_string().contains("transparency"));
     }
 
     #[test]
