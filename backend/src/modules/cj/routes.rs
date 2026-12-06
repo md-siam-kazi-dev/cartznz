@@ -29,8 +29,10 @@ use super::{
 
 type OkJson<T> = AppResult<(axum::http::StatusCode, Json<ApiResponse<T>>)>;
 
-fn settings_service(state: &AppState) -> CjSettingsService {
-    CjSettingsService::new(&state.db, state.cj_store.clone())
+fn settings_service(
+    state: &AppState,
+) -> CjSettingsService<'_, super::client::CjHttpClient> {
+    CjSettingsService::new(&state.db, state.cj_store.clone(), &state.cj_client)
 }
 
 fn catalog_service<'a>(state: &'a AppState) -> CjService<'a, super::client::CjHttpClient> {

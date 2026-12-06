@@ -8,11 +8,17 @@
 //! key and no new secret env var is introduced. Only a masked form
 //! (`••••` + last 4 characters) ever leaves this module.
 //!
+//! The cached CJ tokens are encrypted with the same cipher. Token
+//! values written by older builds are plaintext; they carry no
+//! encryption marker, are still accepted on read, and are rewritten
+//! encrypted on the next token save.
+//!
 //! Storage follows the store-settings pattern: one document in the
 //! `settings` collection with `key = "cj"`, holding the encrypted key
-//! and the cached CJ tokens. Saving a new key (or removing it)
-//! invalidates the cached tokens, so the next CJ call re-authenticates
-//! with the current key.
+//! and the cached CJ tokens. Saving a new key eagerly exchanges it
+//! for a token pair, which is persisted together with the key (see
+//! `save_api_key_with_tokens`); removing the key deletes the whole
+//! document.
 
 use aes_gcm::{
     aead::{Aead, KeyInit},
@@ -34,6 +40,12 @@ use crate::common::errors::{AppError, AppResult};
 pub const CJ_SETTINGS_KEY: &str = "cj";
 
 const NONCE_BYTES: usize = 12;
+
+/// Marker prefix on encrypted token values. The encrypted API key
+/// predates the marker and stays unprefixed; tokens got one so that
+/// legacy plaintext tokens (written before tokens were encrypted)
+/// can be told apart from encrypted ones on read.
+const ENCRYPTED_TOKEN_PREFIX: &str = "enc:v1:";
 
 /// AES-256-GCM cipher whose key is SHA-256(JWT_ACCESS_SECRET).
 /// Rotating the JWT secret makes previously stored CJ keys
@@ -92,6 +104,29 @@ impl CjCipher {
         String::from_utf8(plaintext)
             .map_err(|_| AppError::Internal("stored CJ API key is unreadable".into()))
     }
+
+    /// Encrypt a CJ token for storage, tagged with
+    /// `ENCRYPTED_TOKEN_PREFIX` so reads can distinguish it from a
+    /// legacy plaintext token.
+    pub fn encrypt_token(&self, plaintext: &str) -> AppResult<String> {
+        Ok(format!(
+            "{ENCRYPTED_TOKEN_PREFIX}{}",
+            self.encrypt(plaintext)?
+        ))
+    }
+
+    /// Recover a stored CJ token. Values carrying the encryption
+    /// prefix are decrypted; anything else is a legacy plaintext
+    /// token and passes through unchanged. Returns `None` only when
+    /// an encrypted value cannot be decrypted (e.g. the JWT secret
+    /// rotated) — callers treat the token as absent and simply
+    /// re-authenticate, since tokens are a cache, not the credential.
+    pub fn decrypt_token(&self, stored: &str) -> Option<String> {
+        match stored.strip_prefix(ENCRYPTED_TOKEN_PREFIX) {
+            Some(body) => self.decrypt(body).ok(),
+            None => Some(stored.to_string()),
+        }
+    }
 }
 
 /// Masked display form of an API key: bullets + last 4 characters.
@@ -121,8 +156,13 @@ pub struct CjCredentialsDoc {
     pub key: String,
     /// base64(nonce || AES-256-GCM ciphertext) of the CJ API key.
     pub encrypted_api_key: String,
+    /// The usable CJ access token. At rest this is the prefixed
+    /// encrypted form (legacy documents may hold plaintext);
+    /// `CjCredentialStore::load` decrypts transparently, so anything
+    /// read through the store is the plaintext token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_token: Option<String>,
+    /// Same storage treatment as `access_token`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -147,11 +187,36 @@ impl CjCredentialStore {
         }
     }
 
+    /// Load the credentials document with the cached tokens
+    /// decrypted (legacy plaintext tokens pass through unchanged), so
+    /// callers always see usable token strings.
     pub async fn load(&self) -> AppResult<Option<CjCredentialsDoc>> {
-        Ok(self
+        let mut found = self
             .collection
             .find_one(doc! { "key": CJ_SETTINGS_KEY })
-            .await?)
+            .await?;
+        if let Some(doc) = &mut found {
+            doc.access_token = self.usable_token(doc.access_token.as_deref());
+            doc.refresh_token = self.usable_token(doc.refresh_token.as_deref());
+        }
+        Ok(found)
+    }
+
+    /// Decrypt one stored token value. An encrypted value that no
+    /// longer decrypts (JWT secret rotation) degrades to `None` —
+    /// the token is treated as absent and the client re-authenticates
+    /// with the API key — rather than failing the whole load.
+    fn usable_token(&self, stored: Option<&str>) -> Option<String> {
+        let stored = stored?;
+        match self.cipher.decrypt_token(stored) {
+            Some(token) => Some(token),
+            None => {
+                tracing::warn!(
+                    "stored CJ token could not be decrypted; treating it as absent"
+                );
+                None
+            }
+        }
     }
 
     /// The decrypted API key, or `None` when no key is stored.
@@ -205,6 +270,55 @@ impl CjCredentialStore {
         Ok(())
     }
 
+    /// Store a new API key together with the token pair it was just
+    /// exchanged for — one write, so the document never holds a new
+    /// key alongside the previous key's tokens. Used by the eager
+    /// authentication on key save; `save_api_key` (which clears the
+    /// tokens) remains for callers that only rotate the key.
+    pub async fn save_api_key_with_tokens(
+        &self,
+        api_key: &str,
+        access_token: &str,
+        refresh_token: Option<&str>,
+        access_expires_at: DateTime,
+        refresh_expires_at: Option<DateTime>,
+    ) -> AppResult<()> {
+        let mut set = doc! {
+            "encryptedApiKey": self.cipher.encrypt(api_key)?,
+            "accessToken": self.cipher.encrypt_token(access_token)?,
+            "accessTokenExpiresAt": access_expires_at,
+            "updatedAt": DateTime::now(),
+        };
+        match refresh_token {
+            Some(token) => {
+                set.insert("refreshToken", self.cipher.encrypt_token(token)?);
+            }
+            None => {
+                set.insert("refreshToken", mongodb::bson::Bson::Null);
+            }
+        }
+        match refresh_expires_at {
+            Some(expiry) => {
+                set.insert("refreshTokenExpiresAt", expiry);
+            }
+            None => {
+                set.insert("refreshTokenExpiresAt", mongodb::bson::Bson::Null);
+            }
+        }
+        let options = UpdateOptions::builder().upsert(true).build();
+        self.collection
+            .update_one(
+                doc! { "key": CJ_SETTINGS_KEY },
+                doc! {
+                    "$set": set,
+                    "$setOnInsert": { "key": CJ_SETTINGS_KEY },
+                },
+            )
+            .with_options(options)
+            .await?;
+        Ok(())
+    }
+
     /// Remove the key and the cached tokens entirely.
     pub async fn clear(&self) -> AppResult<()> {
         self.collection
@@ -214,6 +328,7 @@ impl CjCredentialStore {
     }
 
     /// Cache freshly issued CJ tokens on the credentials document.
+    /// Tokens are stored encrypted, like the API key.
     pub async fn save_tokens(
         &self,
         access_token: String,
@@ -222,12 +337,12 @@ impl CjCredentialStore {
         refresh_expires_at: Option<DateTime>,
     ) -> AppResult<()> {
         let mut set = doc! {
-            "accessToken": access_token,
+            "accessToken": self.cipher.encrypt_token(&access_token)?,
             "accessTokenExpiresAt": access_expires_at,
             "updatedAt": DateTime::now(),
         };
         if let Some(token) = refresh_token {
-            set.insert("refreshToken", token);
+            set.insert("refreshToken", self.cipher.encrypt_token(&token)?);
         }
         if let Some(expiry) = refresh_expires_at {
             set.insert("refreshTokenExpiresAt", expiry);
@@ -275,6 +390,37 @@ mod tests {
         let last = raw.len() - 1;
         raw[last] ^= 0xFF;
         assert!(cipher.decrypt(&BASE64.encode(raw)).is_err());
+    }
+
+    #[test]
+    fn token_encryption_roundtrips_with_marker() {
+        let cipher = CjCipher::from_jwt_secret("test-access-secret");
+        let stored = cipher.encrypt_token("cj-access-token-xyz").unwrap();
+        assert!(stored.starts_with(ENCRYPTED_TOKEN_PREFIX));
+        assert!(!stored.contains("cj-access-token-xyz"));
+        assert_eq!(
+            cipher.decrypt_token(&stored).as_deref(),
+            Some("cj-access-token-xyz")
+        );
+    }
+
+    #[test]
+    fn legacy_plaintext_tokens_pass_through() {
+        let cipher = CjCipher::from_jwt_secret("test-access-secret");
+        // A token written before tokens were encrypted has no marker
+        // and must still be usable.
+        assert_eq!(
+            cipher.decrypt_token("legacy-plain-token").as_deref(),
+            Some("legacy-plain-token")
+        );
+    }
+
+    #[test]
+    fn undecryptable_token_degrades_to_none() {
+        let a = CjCipher::from_jwt_secret("secret-a");
+        let b = CjCipher::from_jwt_secret("secret-b");
+        let stored = a.encrypt_token("cj-access-token").unwrap();
+        assert_eq!(b.decrypt_token(&stored), None);
     }
 
     #[test]

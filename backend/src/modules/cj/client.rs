@@ -12,7 +12,10 @@
 //!     (POST /authentication/getAccessToken), caches the token pair
 //!     on the credentials document, refreshes via
 //!     POST /authentication/refreshAccessToken, and re-authenticates
-//!     once on a 401;
+//!     once on a 401. Saving a key in the admin UI exchanges it
+//!     eagerly (without persisting) so a bad key is rejected before
+//!     anything is stored, and replacing/removing a key ends the old
+//!     CJ session via POST /authentication/logout, best-effort;
 //!   * serializes calls through a mutex with a 1-second minimum
 //!     interval (CJ's basic-account rate limit) — sync is batched,
 //!     never per page view;
@@ -45,11 +48,40 @@ const MIN_CALL_INTERVAL: Duration = Duration::from_millis(1000);
 /// Refresh the access token when it has less than this much life left.
 const TOKEN_REFRESH_MARGIN_MS: i64 = 60_000;
 
+/// A CJ access/refresh token pair as returned by the token
+/// endpoints, with the expiries CJ reported (or the conservative
+/// fallback lifetime when it reported none).
+#[derive(Debug, Clone)]
+pub struct CjTokenPair {
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+    pub access_expires_at: BsonDateTime,
+    pub refresh_expires_at: Option<BsonDateTime>,
+}
+
 /// The CJ operations the integration needs. Implemented by
 /// `CjHttpClient` in production and by fixture mocks in tests.
 pub trait CjClient: Send + Sync {
     /// True when an API key is stored (the integration is usable).
     fn configured(&self) -> impl Future<Output = AppResult<bool>> + Send;
+
+    /// Exchange a candidate API key for a token pair WITHOUT
+    /// persisting anything. Used when an admin saves a key, so the
+    /// key is verified (and its first tokens fetched) before it is
+    /// stored. A key CJ refuses yields `AppError::Validation`; a CJ
+    /// that cannot be reached yields `AppError::ServiceUnavailable`.
+    fn exchange_api_key(
+        &self,
+        api_key: &str,
+    ) -> impl Future<Output = AppResult<CjTokenPair>> + Send;
+
+    /// End a CJ session (POST /authentication/logout) for the given
+    /// access token. Callers treat this as best-effort: a failure
+    /// never blocks the local credential change that prompted it.
+    fn logout(
+        &self,
+        access_token: &str,
+    ) -> impl Future<Output = AppResult<()>> + Send;
 
     /// Keyword search over CJ's catalog (GET /product/listV2).
     fn search(
@@ -143,8 +175,10 @@ impl CjHttpClient {
             .await
     }
 
-    /// One token endpoint call; persists the returned token pair.
-    async fn token_request(&self, path: &str, field: &str, value: &str) -> AppResult<String> {
+    /// One POST to a CJ authentication endpoint, throttled, returning
+    /// the raw envelope payload. Transport and parse failures are
+    /// ServiceUnavailable — CJ answered nothing usable.
+    async fn post_token_endpoint(&self, path: &str, field: &str, value: &str) -> AppResult<Value> {
         self.throttle().await;
         let response = self
             .http
@@ -156,35 +190,70 @@ impl CjHttpClient {
                 tracing::warn!("CJ auth request failed: {e}");
                 AppError::ServiceUnavailable("CJ Dropshipping request failed".into())
             })?;
-        let payload: Value = response.json().await.map_err(|e| {
+        response.json().await.map_err(|e| {
             tracing::warn!("CJ auth response was unreadable: {e}");
             AppError::ServiceUnavailable("CJ Dropshipping request failed".into())
-        })?;
+        })
+    }
+
+    /// One token endpoint call; persists the returned token pair.
+    async fn token_request(&self, path: &str, field: &str, value: &str) -> AppResult<String> {
+        let payload = self.post_token_endpoint(path, field, value).await?;
         let data = envelope_data(&payload)?;
-        let access_token = data
-            .get("accessToken")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
-                AppError::ServiceUnavailable("CJ did not return an access token".into())
-            })?
-            .to_string();
-        let refresh_token = data
-            .get("refreshToken")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let access_expires = parse_cj_datetime(data.get("accessTokenExpiryDate"))
-            .unwrap_or_else(|| {
-                // CJ documents 180-day tokens; cache conservatively
-                // for 24h when no expiry is reported, then refresh.
-                BsonDateTime::from_millis(
-                    BsonDateTime::now().timestamp_millis() + 24 * 60 * 60 * 1000,
-                )
-            });
-        let refresh_expires = parse_cj_datetime(data.get("refreshTokenExpiryDate"));
+        let pair = token_pair_from_data(&data)?;
         self.store
-            .save_tokens(access_token.clone(), refresh_token, access_expires, refresh_expires)
+            .save_tokens(
+                pair.access_token.clone(),
+                pair.refresh_token,
+                pair.access_expires_at,
+                pair.refresh_expires_at,
+            )
             .await?;
-        Ok(access_token)
+        Ok(pair.access_token)
+    }
+
+    /// Exchange a candidate API key for its token pair, persisting
+    /// nothing. Unlike the lazy path (where any failure degrades to
+    /// ServiceUnavailable), an error envelope here means CJ examined
+    /// the key and refused it, so it maps to Validation — the admin
+    /// typed a bad key, which is a different problem from CJ being
+    /// down.
+    async fn exchange_api_key(&self, api_key: &str) -> AppResult<CjTokenPair> {
+        let payload = self
+            .post_token_endpoint("/authentication/getAccessToken", "apiKey", api_key)
+            .await?;
+        let data = envelope_data(&payload).map_err(|err| match err {
+            AppError::ServiceUnavailable(_) | AppError::NotFound(_) => AppError::Validation(
+                "CJ rejected this API key — check the key and try again".into(),
+            ),
+            other => other,
+        })?;
+        token_pair_from_data(&data)
+    }
+
+    /// POST /authentication/logout with the access token in the
+    /// CJ-Access-Token header, throttled like every other CJ call.
+    async fn logout(&self, access_token: &str) -> AppResult<()> {
+        self.throttle().await;
+        let response = self
+            .http
+            .post(format!("{CJ_API_BASE}/authentication/logout"))
+            .header("CJ-Access-Token", access_token)
+            .json(&serde_json::json!({}))
+            .send()
+            .await
+            .map_err(|e| {
+                tracing::warn!("CJ logout request failed: {e}");
+                AppError::ServiceUnavailable("CJ Dropshipping request failed".into())
+            })?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            tracing::warn!("CJ logout returned status {}", response.status());
+            Err(AppError::ServiceUnavailable(
+                "CJ Dropshipping request failed".into(),
+            ))
+        }
     }
 
     /// One authenticated GET; on 401 the token is re-exchanged once.
@@ -226,6 +295,36 @@ impl CjHttpClient {
             "CJ Dropshipping request failed".into(),
         ))
     }
+}
+
+/// Pull the token pair out of a token endpoint's `data` object.
+fn token_pair_from_data(data: &Value) -> AppResult<CjTokenPair> {
+    let access_token = data
+        .get("accessToken")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            AppError::ServiceUnavailable("CJ did not return an access token".into())
+        })?
+        .to_string();
+    let refresh_token = data
+        .get("refreshToken")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let access_expires_at = parse_cj_datetime(data.get("accessTokenExpiryDate"))
+        .unwrap_or_else(|| {
+            // CJ documents 180-day tokens; cache conservatively
+            // for 24h when no expiry is reported, then refresh.
+            BsonDateTime::from_millis(
+                BsonDateTime::now().timestamp_millis() + 24 * 60 * 60 * 1000,
+            )
+        });
+    let refresh_expires_at = parse_cj_datetime(data.get("refreshTokenExpiryDate"));
+    Ok(CjTokenPair {
+        access_token,
+        refresh_token,
+        access_expires_at,
+        refresh_expires_at,
+    })
 }
 
 /// Unwrap CJ's `{code, result, message, data}` envelope. `data: null`
@@ -278,6 +377,15 @@ fn parse_cj_datetime(value: Option<&Value>) -> Option<BsonDateTime> {
 impl CjClient for CjHttpClient {
     async fn configured(&self) -> AppResult<bool> {
         self.store.is_configured().await
+    }
+
+    async fn exchange_api_key(&self, api_key: &str) -> AppResult<CjTokenPair> {
+        // inherent method of the same name does the work
+        CjHttpClient::exchange_api_key(self, api_key).await
+    }
+
+    async fn logout(&self, access_token: &str) -> AppResult<()> {
+        CjHttpClient::logout(self, access_token).await
     }
 
     async fn search(

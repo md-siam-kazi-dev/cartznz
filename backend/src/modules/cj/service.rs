@@ -32,19 +32,22 @@ use super::{
 // Connection settings (API key management)
 // ---------------------------------------------------------------------------
 
-/// Manages the stored CJ API key: save (encrypted, tokens
-/// invalidated, audited), read status (masked only), remove
-/// (audited). The full key is never returned by any method.
-pub struct CjSettingsService {
+/// Manages the stored CJ API key: save (verified against CJ and
+/// eagerly authenticated, encrypted, audited), read status (masked
+/// only), remove (CJ session ended best-effort, audited). The full
+/// key is never returned by any method.
+pub struct CjSettingsService<'a, C: CjClient> {
     store: CjCredentialStore,
     audit: AuditService,
+    client: &'a C,
 }
 
-impl CjSettingsService {
-    pub fn new(db: &mongodb::Database, store: CjCredentialStore) -> Self {
+impl<'a, C: CjClient> CjSettingsService<'a, C> {
+    pub fn new(db: &mongodb::Database, store: CjCredentialStore, client: &'a C) -> Self {
         Self {
             store,
             audit: AuditService::new(db),
+            client,
         }
     }
 
@@ -53,6 +56,25 @@ impl CjSettingsService {
             configured: self.store.is_configured().await?,
             masked: self.store.masked_key().await?,
         })
+    }
+
+    /// End the CJ session the stored credentials currently hold, if
+    /// any. Strictly best-effort: the tokens are about to be replaced
+    /// or discarded locally either way, so a logout failure is logged
+    /// and never blocks the credential change.
+    async fn logout_stored_session(&self) {
+        let stored = match self.store.load().await {
+            Ok(stored) => stored,
+            Err(err) => {
+                tracing::warn!("could not load stored CJ credentials for logout: {err}");
+                return;
+            }
+        };
+        if let Some(token) = stored.and_then(|doc| doc.access_token) {
+            if let Err(err) = self.client.logout(&token).await {
+                tracing::warn!("best-effort CJ logout failed: {err}");
+            }
+        }
     }
 
     pub async fn update_key(
@@ -70,9 +92,29 @@ impl CjSettingsService {
             ));
         }
         let was_configured = self.store.is_configured().await?;
-        // save_api_key also clears the cached CJ tokens, so the next
-        // CJ call re-authenticates with the new key.
-        self.store.save_api_key(&api_key).await?;
+
+        // End the outgoing key's CJ session before replacing
+        // anything (best-effort; see logout_stored_session).
+        self.logout_stored_session().await;
+
+        // Verify the candidate key and fetch its first token pair
+        // BEFORE persisting anything. If CJ rejects the key or is
+        // unreachable this aborts the update and the stored
+        // credentials stay exactly as they were — a typo'd key must
+        // not wipe a working one.
+        let pair = self.client.exchange_api_key(&api_key).await?;
+
+        // One write: the document now holds the new key and its own
+        // tokens, never a mix of new key and stale tokens.
+        self.store
+            .save_api_key_with_tokens(
+                &api_key,
+                &pair.access_token,
+                pair.refresh_token.as_deref(),
+                pair.access_expires_at,
+                pair.refresh_expires_at,
+            )
+            .await?;
         self.audit
             .record(
                 admin_id,
@@ -91,6 +133,8 @@ impl CjSettingsService {
 
     pub async fn remove_key(&self, admin_id: ObjectId) -> AppResult<CjSettingsResponse> {
         let was_configured = self.store.is_configured().await?;
+        // End the CJ session before the local clear (best-effort).
+        self.logout_stored_session().await;
         self.store.clear().await?;
         self.audit
             .record(
@@ -306,12 +350,15 @@ mod tests {
     use crate::{
         config::test_config,
         modules::cj::{
-            client::CjClient,
-            credentials::{CjCipher, CjCredentialStore},
+            client::{CjClient, CjTokenPair},
+            credentials::{CjCipher, CjCredentialStore, CJ_SETTINGS_KEY},
             mapping::{CjProductDetail, CjSearchItem},
         },
     };
-    use std::future::Future;
+    use std::{
+        future::Future,
+        sync::{Arc, Mutex},
+    };
 
     const DETAIL_JSON: &str = r#"{
         "pid": "CJ-PID-1",
@@ -330,15 +377,60 @@ mod tests {
 
     /// Mock client whose "configured" state honestly reflects the
     /// shared credential store — so PUT/DELETE key flows gate the
-    /// catalog calls exactly like production.
+    /// catalog calls exactly like production. Key exchange is
+    /// stubbed: keys containing "invalid" are "rejected by CJ",
+    /// anything else earns a fixed token pair; logouts are recorded
+    /// so tests can assert the old session was ended.
     struct MockCjClient {
         store: CjCredentialStore,
+        logout_calls: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl MockCjClient {
+        fn logout_calls(&self) -> Vec<String> {
+            self.logout_calls.lock().unwrap().clone()
+        }
     }
 
     impl CjClient for MockCjClient {
         fn configured(&self) -> impl Future<Output = AppResult<bool>> + Send {
             let store = self.store.clone();
             async move { store.is_configured().await }
+        }
+
+        fn exchange_api_key(
+            &self,
+            api_key: &str,
+        ) -> impl Future<Output = AppResult<CjTokenPair>> + Send {
+            let api_key = api_key.to_string();
+            async move {
+                if api_key.contains("invalid") {
+                    return Err(AppError::Validation(
+                        "CJ rejected this API key — check the key and try again".into(),
+                    ));
+                }
+                let expiry = DateTime::from_millis(
+                    DateTime::now().timestamp_millis() + 180 * 24 * 60 * 60 * 1000,
+                );
+                Ok(CjTokenPair {
+                    access_token: "mock-access-token".to_string(),
+                    refresh_token: Some("mock-refresh-token".to_string()),
+                    access_expires_at: expiry,
+                    refresh_expires_at: Some(expiry),
+                })
+            }
+        }
+
+        fn logout(
+            &self,
+            access_token: &str,
+        ) -> impl Future<Output = AppResult<()>> + Send {
+            let calls = self.logout_calls.clone();
+            let token = access_token.to_string();
+            async move {
+                calls.lock().unwrap().push(token);
+                Ok(())
+            }
         }
 
         fn search(
@@ -413,6 +505,7 @@ mod tests {
         Some(Fixture {
             client: MockCjClient {
                 store: store.clone(),
+                logout_calls: Arc::new(Mutex::new(Vec::new())),
             },
             db,
             store,
@@ -426,7 +519,7 @@ mod tests {
             eprintln!("skipping: no MongoDB available for CJ service tests");
             return;
         };
-        let settings = CjSettingsService::new(&fx.db, fx.store.clone());
+        let settings = CjSettingsService::new(&fx.db, fx.store.clone(), &fx.client);
         let service = CjService::new(&fx.db, &fx.client);
         let admin = ObjectId::new();
 
@@ -459,7 +552,30 @@ mod tests {
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].sell_price_cents, 930);
 
-        // Saving a key invalidates cached tokens.
+        // The key was authenticated EAGERLY: the token pair from the
+        // exchange is already stored (no catalog call needed), and at
+        // rest the tokens are encrypted — the raw document holds
+        // neither plaintext token.
+        let doc = fx.store.load().await.unwrap().unwrap();
+        assert_eq!(doc.access_token.as_deref(), Some("mock-access-token"));
+        assert_eq!(doc.refresh_token.as_deref(), Some("mock-refresh-token"));
+        let raw = fx
+            .db
+            .collection::<mongodb::bson::Document>("settings")
+            .find_one(doc! { "key": CJ_SETTINGS_KEY })
+            .await
+            .unwrap()
+            .unwrap();
+        let raw_access = raw.get_str("accessToken").unwrap();
+        assert!(
+            raw_access.starts_with("enc:v1:"),
+            "stored access token is encrypted: {raw_access}"
+        );
+        assert!(!raw_access.contains("mock-access-token"));
+        assert!(!raw.get_str("refreshToken").unwrap().contains("mock-refresh-token"));
+
+        // Rotating the key ends the old CJ session and replaces the
+        // cached tokens with the new key's pair.
         fx.store
             .save_tokens(
                 "old-access".to_string(),
@@ -478,15 +594,126 @@ mod tests {
             )
             .await
             .unwrap();
+        assert_eq!(
+            fx.client.logout_calls(),
+            vec!["old-access".to_string()],
+            "the outgoing token is logged out at CJ on rotation"
+        );
         let doc = fx.store.load().await.unwrap().unwrap();
-        assert!(doc.access_token.is_none(), "key rotation clears cached tokens");
-        assert!(doc.refresh_token.is_none());
+        assert_eq!(doc.access_token.as_deref(), Some("mock-access-token"));
+        assert_eq!(doc.refresh_token.as_deref(), Some("mock-refresh-token"));
 
-        // DELETE returns everything to the unconfigured state.
+        // DELETE logs the session out at CJ too and returns
+        // everything to the unconfigured state.
         let removed = settings.remove_key(admin).await.unwrap();
         assert!(!removed.configured);
+        assert_eq!(
+            fx.client.logout_calls(),
+            vec!["old-access".to_string(), "mock-access-token".to_string()],
+            "removal also ends the CJ session"
+        );
+        assert!(fx.store.load().await.unwrap().is_none());
         let err = service.search("hat", 1, 20).await.unwrap_err();
         assert!(matches!(err, AppError::CjNotConfigured(_)));
+    }
+
+    #[tokio::test]
+    async fn rejected_key_update_leaves_stored_credentials_intact() {
+        let Some(fx) = fixture().await else {
+            eprintln!("skipping: no MongoDB available for CJ service tests");
+            return;
+        };
+        let settings = CjSettingsService::new(&fx.db, fx.store.clone(), &fx.client);
+        let admin = ObjectId::new();
+
+        // A working key, eagerly authenticated.
+        settings
+            .update_key(
+                admin,
+                UpdateCjSettingsRequest {
+                    api_key: "cj-secret-key-9876".to_string(),
+                },
+            )
+            .await
+            .unwrap();
+
+        // A typo'd key is rejected by CJ: the update fails and the
+        // stored key AND its tokens are exactly as they were.
+        let err = settings
+            .update_key(
+                admin,
+                UpdateCjSettingsRequest {
+                    api_key: "cj-invalid-key-0000".to_string(),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)), "got {err:?}");
+        let status = settings.status().await.unwrap();
+        assert!(status.configured);
+        assert_eq!(status.masked.as_deref(), Some("••••9876"));
+        assert_eq!(
+            fx.store.api_key().await.unwrap().as_deref(),
+            Some("cj-secret-key-9876"),
+            "the working key survives a rejected update"
+        );
+        let doc = fx.store.load().await.unwrap().unwrap();
+        assert_eq!(doc.access_token.as_deref(), Some("mock-access-token"));
+        assert_eq!(doc.refresh_token.as_deref(), Some("mock-refresh-token"));
+    }
+
+    #[tokio::test]
+    async fn legacy_plaintext_tokens_load_and_are_rewritten_encrypted() {
+        let Some(fx) = fixture().await else {
+            eprintln!("skipping: no MongoDB available for CJ service tests");
+            return;
+        };
+        // A credentials document as an older build wrote it: key
+        // encrypted (that part is unchanged), tokens in PLAINTEXT.
+        let cipher = CjCipher::from_jwt_secret(&test_config().jwt_access_secret);
+        let future =
+            DateTime::from_millis(DateTime::now().timestamp_millis() + 60 * 60 * 1000);
+        fx.db
+            .collection::<mongodb::bson::Document>("settings")
+            .insert_one(doc! {
+                "key": CJ_SETTINGS_KEY,
+                "encryptedApiKey": cipher.encrypt("cj-secret-key-9876").unwrap(),
+                "accessToken": "legacy-access",
+                "refreshToken": "legacy-refresh",
+                "accessTokenExpiresAt": future,
+                "refreshTokenExpiresAt": future,
+                "updatedAt": DateTime::now(),
+            })
+            .await
+            .unwrap();
+
+        // The plaintext tokens load as usable tokens.
+        let doc = fx.store.load().await.unwrap().unwrap();
+        assert_eq!(doc.access_token.as_deref(), Some("legacy-access"));
+        assert_eq!(doc.refresh_token.as_deref(), Some("legacy-refresh"));
+
+        // The next token save rewrites them encrypted.
+        fx.store
+            .save_tokens(
+                "fresh-access".to_string(),
+                Some("fresh-refresh".to_string()),
+                future,
+                Some(future),
+            )
+            .await
+            .unwrap();
+        let raw = fx
+            .db
+            .collection::<mongodb::bson::Document>("settings")
+            .find_one(doc! { "key": CJ_SETTINGS_KEY })
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(raw.get_str("accessToken").unwrap().starts_with("enc:v1:"));
+        assert!(!raw.get_str("accessToken").unwrap().contains("fresh-access"));
+        let doc = fx.store.load().await.unwrap().unwrap();
+        assert_eq!(doc.access_token.as_deref(), Some("fresh-access"));
+        assert_eq!(doc.refresh_token.as_deref(), Some("fresh-refresh"));
     }
 
     #[tokio::test]
@@ -541,7 +768,7 @@ mod tests {
             eprintln!("skipping: no MongoDB available for CJ service tests");
             return;
         };
-        let settings = CjSettingsService::new(&fx.db, fx.store.clone());
+        let settings = CjSettingsService::new(&fx.db, fx.store.clone(), &fx.client);
         let err = settings
             .update_key(
                 ObjectId::new(),
