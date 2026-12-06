@@ -13,6 +13,7 @@ import {
   PaymentStatusBadge,
 } from "@/components/admin/status-badge";
 import { adminErrorMessage } from "@/features/admin/components/admin-error";
+import { CjFulfillmentPanel } from "@/features/admin/components/cj-fulfillment-panel";
 import { formatUsd } from "@/lib/utils";
 import { adminService } from "@/services/admin.service";
 import type { AdminOrderDetail } from "@/types/admin";
@@ -409,6 +410,9 @@ function OrderDetail({
               </div>
             )}
           </Section>
+
+          {/* Renders only when the order contains CJ-linked items. */}
+          <CjFulfillmentPanel orderId={order.id} />
 
           <Section title="Timeline">
             {order.status_history.length === 0 ? (

@@ -117,10 +117,15 @@ absorb average freight — and the store's own shipping settings
 to the customer at checkout. Review both before pricing real
 products; per-destination freight calculation is not in v1.
 
-## Phase 2 (not built)
+## Order fulfillment (Batch B, built)
 
-Automatic fulfillment: when a Stripe payment succeeds, create the
-CJ order with `POST /shopping/order/createOrderV2` using the stored
-variant ids and the customer's address, then pull tracking back
-into the order. Also not in v1: CJ webhooks, freight quotes at
-checkout, auto-archive of discontinued products.
+Admin-triggered from the order detail page's CJ fulfillment panel:
+freight quotes (`POST /logistic/freightCalculate`), create the CJ
+order (`POST /shopping/order/createOrderV3`, sandbox flag optional),
+confirm + pay from the CJ balance (two-step admin confirm — paying
+spends real CJ funds), status sync that writes CJ tracking back
+onto the order, and cancel for unpaid CJ orders. Records live in
+the `cj_fulfillments` collection. Still not built: automatic
+fulfillment when a Stripe payment succeeds, CJ webhooks
+(Batch C), freight quotes at checkout, auto-archive of
+discontinued products.

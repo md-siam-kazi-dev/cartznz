@@ -40,12 +40,17 @@ use crate::common::errors::{AppError, AppResult};
 use super::{
     credentials::CjCredentialStore,
     mapping::{
-        self, CjCategoryNode, CjProductDetail, CjProductStock, CjSearchItem,
-        CjVariantStock, CjWarehouse,
+        self, CjBalance, CjCategoryNode, CjCreatedOrder, CjFreightItem,
+        CjFreightQuote, CjOrderDetailInfo, CjProductDetail, CjProductStock,
+        CjSearchItem, CjVariantStock, CjWarehouse,
     },
 };
 
 pub const CJ_API_BASE: &str = "https://developers.cjdropshipping.com/api2.0/v1";
+/// CJ rejects order creation when the `Referer` header is a CJ or
+/// partner domain (error 1603005); order calls carry the store's
+/// own domain instead.
+const STORE_REFERER: &str = "https://www.cartznz.com";
 /// CJ's basic-account limit is ~1 request/second.
 const MIN_CALL_INTERVAL: Duration = Duration::from_millis(1000);
 /// Refresh the access token when it has less than this much life left.
@@ -135,6 +140,58 @@ pub trait CjClient: Send + Sync {
         &self,
         sku: &str,
     ) -> impl Future<Output = AppResult<CjVariantStock>> + Send;
+
+    // -- Order fulfillment (Batch B). Every one of these is called
+    // only from an admin click; failures carry CJ's own message so
+    // the admin sees e.g. an insufficient-balance explanation.
+
+    /// Shipping options for a set of CJ variants to a destination
+    /// country (POST /logistic/freightCalculate).
+    fn freight_calculate(
+        &self,
+        start_country_code: &str,
+        end_country_code: &str,
+        items: &[CjFreightItem],
+        zip: Option<&str>,
+    ) -> impl Future<Output = AppResult<Vec<CjFreightQuote>>> + Send;
+
+    /// Create a CJ order (POST /shopping/order/createOrderV3). The
+    /// payload is built by the fulfillment service (pure and
+    /// unit-tested there); this method only sends it.
+    fn create_order(
+        &self,
+        payload: &Value,
+    ) -> impl Future<Output = AppResult<CjCreatedOrder>> + Send;
+
+    /// Confirm a created CJ order (PATCH /shopping/confirmOrder).
+    fn confirm_order(
+        &self,
+        cj_order_id: &str,
+    ) -> impl Future<Output = AppResult<()>> + Send;
+
+    /// The CJ wallet balance (GET /shopping/pay/getBalance).
+    fn get_balance(&self) -> impl Future<Output = AppResult<CjBalance>> + Send;
+
+    /// Pay one CJ order from the wallet balance
+    /// (POST /shopping/pay/payBalance). Spends real money — admin
+    /// click only, never automatic.
+    fn pay_balance(
+        &self,
+        cj_order_id: &str,
+    ) -> impl Future<Output = AppResult<()>> + Send;
+
+    /// One CJ order's current state
+    /// (GET /shopping/getOrderDetail).
+    fn order_detail(
+        &self,
+        cj_order_id: &str,
+    ) -> impl Future<Output = AppResult<CjOrderDetailInfo>> + Send;
+
+    /// Cancel an unpaid CJ order (POST /shopping/order/cancel).
+    fn cancel_order(
+        &self,
+        cj_order_id: &str,
+    ) -> impl Future<Output = AppResult<()>> + Send;
 }
 
 pub fn not_configured_error() -> AppError {
@@ -338,6 +395,87 @@ impl CjHttpClient {
             "CJ Dropshipping request failed".into(),
         ))
     }
+
+    /// One authenticated request of any method, returning the RAW
+    /// envelope payload; on 401 the token is re-exchanged once.
+    /// Used by the Batch B order calls, which unwrap the envelope
+    /// with `envelope_data_verbose` / `envelope_ok_verbose` so CJ's
+    /// own failure message (e.g. insufficient balance) reaches the
+    /// admin instead of a generic failure. Every call carries the
+    /// store's own `Referer` — CJ rejects order creation from CJ or
+    /// partner referers (error 1603005).
+    async fn authed_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        query: &[(&str, String)],
+        body: Option<&Value>,
+    ) -> AppResult<Value> {
+        for attempt in 0..2 {
+            let token = self.access_token(attempt > 0).await?;
+            self.throttle().await;
+            let mut request = self
+                .http
+                .request(method.clone(), format!("{CJ_API_BASE}{path}"))
+                .header("CJ-Access-Token", &token)
+                .header("Referer", STORE_REFERER)
+                .query(query);
+            if let Some(body) = body {
+                request = request.json(body);
+            }
+            let response = request.send().await.map_err(|e| {
+                tracing::warn!("CJ request to {path} failed: {e}");
+                AppError::ServiceUnavailable("CJ Dropshipping request failed".into())
+            })?;
+            if response.status() == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
+                tracing::warn!("CJ rejected the cached access token; re-authenticating");
+                continue;
+            }
+            if !response.status().is_success() {
+                tracing::warn!(
+                    "CJ request to {path} returned status {}",
+                    response.status()
+                );
+                return Err(AppError::ServiceUnavailable(
+                    "CJ Dropshipping request failed".into(),
+                ));
+            }
+            let payload: Value = response.json().await.map_err(|e| {
+                tracing::warn!("CJ response from {path} was unreadable: {e}");
+                AppError::ServiceUnavailable("CJ Dropshipping request failed".into())
+            })?;
+            return Ok(payload);
+        }
+        Err(AppError::ServiceUnavailable(
+            "CJ Dropshipping request failed".into(),
+        ))
+    }
+
+    /// Authenticated POST whose `data` the caller needs.
+    async fn post_order_data(
+        &self,
+        path: &str,
+        body: &Value,
+        context: &str,
+    ) -> AppResult<Value> {
+        let payload = self
+            .authed_request(reqwest::Method::POST, path, &[], Some(body))
+            .await?;
+        envelope_data_verbose(&payload, context)
+    }
+
+    /// Authenticated GET whose `data` the caller needs.
+    async fn get_order_data(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        context: &str,
+    ) -> AppResult<Value> {
+        let payload = self
+            .authed_request(reqwest::Method::GET, path, query, None)
+            .await?;
+        envelope_data_verbose(&payload, context)
+    }
 }
 
 /// Pull the token pair out of a token endpoint's `data` object.
@@ -370,16 +508,68 @@ fn token_pair_from_data(data: &Value) -> AppResult<CjTokenPair> {
     })
 }
 
+/// Whether a CJ envelope reports success: an explicit `success`
+/// flag wins, otherwise the numeric code decides (200 on API 2.0,
+/// 0 on the legacy endpoints).
+fn envelope_success(payload: &Value) -> bool {
+    let code = payload.get("code").and_then(Value::as_i64);
+    payload
+        .get("success")
+        .and_then(Value::as_bool)
+        .unwrap_or(code.map(|c| c == 200 || c == 0).unwrap_or(true))
+}
+
+/// Build the admin-facing error for a failed Batch B envelope: CJ's
+/// own message, capped, prefixed with what was being attempted.
+/// Order operations are admin-only, and CJ's message is usually the
+/// actionable part ("insufficient balance", "order cannot be
+/// cancelled") — surfacing it beats a generic failure.
+fn cj_envelope_error(payload: &Value, context: &str) -> AppError {
+    let code = payload.get("code").and_then(Value::as_i64);
+    let message = payload
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown error");
+    let message: String = message.chars().take(200).collect();
+    tracing::warn!("CJ API error during {context} (code {code:?}): {message}");
+    AppError::BadGateway(format!("CJ {context} failed: {message}"))
+}
+
+/// Unwrap an envelope for a Batch B call that needs `data`. Unlike
+/// `envelope_data`, failures keep CJ's message (see
+/// `cj_envelope_error`), and a successful-but-empty `data` is an
+/// error rather than a NotFound — for order calls it means CJ
+/// answered nonsense, not that an entity is missing.
+fn envelope_data_verbose(payload: &Value, context: &str) -> AppResult<Value> {
+    if !envelope_success(payload) {
+        return Err(cj_envelope_error(payload, context));
+    }
+    match payload.get("data") {
+        Some(Value::Null) | None => Err(AppError::BadGateway(format!(
+            "CJ {context} failed: CJ returned an empty response"
+        ))),
+        Some(data) => Ok(data.clone()),
+    }
+}
+
+/// Unwrap an envelope for a Batch B action call (confirm, pay,
+/// cancel): success is all that matters — CJ answers these with
+/// `data: null` or `data: true`, both fine.
+fn envelope_ok_verbose(payload: &Value, context: &str) -> AppResult<()> {
+    if envelope_success(payload) {
+        Ok(())
+    } else {
+        Err(cj_envelope_error(payload, context))
+    }
+}
+
 /// Unwrap CJ's `{code, result, message, data}` envelope. `data: null`
 /// is how CJ reports a missing entity on the query endpoints, so it
 /// maps to NotFound; a non-200 code maps to ServiceUnavailable with
 /// CJ's message logged (never leaked raw to clients).
 fn envelope_data(payload: &Value) -> AppResult<Value> {
     let code = payload.get("code").and_then(Value::as_i64);
-    let success = payload
-        .get("success")
-        .and_then(Value::as_bool)
-        .unwrap_or(code.map(|c| c == 200 || c == 0).unwrap_or(true));
+    let success = envelope_success(payload);
     match payload.get("data") {
         Some(Value::Null) | None => Err(AppError::NotFound(
             "CJ product not found".to_string(),
@@ -525,6 +715,94 @@ impl CjClient for CjHttpClient {
             .await?;
         Ok(mapping::variant_stock(&data, ""))
     }
+
+    async fn freight_calculate(
+        &self,
+        start_country_code: &str,
+        end_country_code: &str,
+        items: &[CjFreightItem],
+        zip: Option<&str>,
+    ) -> AppResult<Vec<CjFreightQuote>> {
+        let mut body = serde_json::json!({
+            "startCountryCode": start_country_code,
+            "endCountryCode": end_country_code,
+            "products": items
+                .iter()
+                .map(|item| serde_json::json!({
+                    "vid": item.cj_variant_id,
+                    "quantity": item.quantity,
+                }))
+                .collect::<Vec<_>>(),
+        });
+        if let Some(zip) = zip.filter(|z| !z.trim().is_empty()) {
+            body["zip"] = Value::String(zip.trim().to_string());
+        }
+        let data = self
+            .post_order_data("/logistic/freightCalculate", &body, "freight quote")
+            .await?;
+        Ok(mapping::freight_quotes(&data))
+    }
+
+    async fn create_order(&self, payload: &Value) -> AppResult<CjCreatedOrder> {
+        let data = self
+            .post_order_data("/shopping/order/createOrderV3", payload, "order creation")
+            .await?;
+        Ok(mapping::created_order(&data))
+    }
+
+    async fn confirm_order(&self, cj_order_id: &str) -> AppResult<()> {
+        let payload = self
+            .authed_request(
+                reqwest::Method::PATCH,
+                "/shopping/confirmOrder",
+                &[("orderId", cj_order_id.to_string())],
+                None,
+            )
+            .await?;
+        envelope_ok_verbose(&payload, "order confirmation")
+    }
+
+    async fn get_balance(&self) -> AppResult<CjBalance> {
+        let data = self
+            .get_order_data("/shopping/pay/getBalance", &[], "balance lookup")
+            .await?;
+        Ok(mapping::balance(&data))
+    }
+
+    async fn pay_balance(&self, cj_order_id: &str) -> AppResult<()> {
+        let payload = self
+            .authed_request(
+                reqwest::Method::POST,
+                "/shopping/pay/payBalance",
+                &[],
+                Some(&serde_json::json!({ "orderId": cj_order_id })),
+            )
+            .await?;
+        envelope_ok_verbose(&payload, "balance payment")
+    }
+
+    async fn order_detail(&self, cj_order_id: &str) -> AppResult<CjOrderDetailInfo> {
+        let data = self
+            .get_order_data(
+                "/shopping/getOrderDetail",
+                &[("orderId", cj_order_id.to_string())],
+                "order detail lookup",
+            )
+            .await?;
+        Ok(mapping::order_detail_info(&data))
+    }
+
+    async fn cancel_order(&self, cj_order_id: &str) -> AppResult<()> {
+        let payload = self
+            .authed_request(
+                reqwest::Method::POST,
+                "/shopping/order/cancel",
+                &[],
+                Some(&serde_json::json!({ "orderId": cj_order_id })),
+            )
+            .await?;
+        envelope_ok_verbose(&payload, "order cancellation")
+    }
 }
 
 #[cfg(test)]
@@ -553,6 +831,42 @@ mod tests {
             envelope_data(&payload),
             Err(AppError::ServiceUnavailable(_))
         ));
+    }
+
+    #[test]
+    fn verbose_envelope_surfaces_cjs_message_for_order_calls() {
+        let payload = serde_json::json!({
+            "code": 1605000,
+            "result": false,
+            "message": "Insufficient balance",
+            "data": null
+        });
+        let err = envelope_data_verbose(&payload, "balance payment").unwrap_err();
+        match err {
+            AppError::BadGateway(message) => {
+                assert!(message.contains("balance payment"), "{message}");
+                assert!(message.contains("Insufficient balance"), "{message}");
+            }
+            other => panic!("expected BadGateway, got {other:?}"),
+        }
+        assert!(envelope_ok_verbose(&payload, "balance payment").is_err());
+    }
+
+    #[test]
+    fn verbose_envelope_accepts_null_data_for_actions_only() {
+        // Pay/confirm/cancel answer data: null on success.
+        let payload = serde_json::json!({"code": 200, "result": true, "data": null});
+        assert!(envelope_ok_verbose(&payload, "balance payment").is_ok());
+        // …but a data call treats the same payload as a broken answer.
+        assert!(matches!(
+            envelope_data_verbose(&payload, "balance lookup"),
+            Err(AppError::BadGateway(_))
+        ));
+        let with_data = serde_json::json!({"code": 200, "result": true, "data": {"amount": "1.00"}});
+        assert_eq!(
+            envelope_data_verbose(&with_data, "balance lookup").unwrap()["amount"],
+            "1.00"
+        );
     }
 
     #[test]

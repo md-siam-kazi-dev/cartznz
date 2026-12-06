@@ -803,6 +803,237 @@ pub fn apply_sync(product: &mut Product, detail: &CjProductDetail, now: DateTime
     product.in_stock = compute_in_stock(product);
 }
 
+// ---------------------------------------------------------------------------
+// Order fulfillment (Batch B): freight, order creation, balance, detail
+// ---------------------------------------------------------------------------
+
+/// One line of a CJ freight quote / order creation request: a CJ
+/// variant id and a quantity.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjFreightItem {
+    pub cj_variant_id: String,
+    pub quantity: i64,
+}
+
+/// One shipping option from `POST /logistic/freightCalculate`.
+/// `price_cents` is CJ's logistic price; `total_postage_cents` is
+/// the full postage (price + taxes/fees) the store actually pays —
+/// that is the number stored as freight on the fulfillment record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjFreightQuote {
+    pub logistics_name: String,
+    pub price_cents: i64,
+    pub taxes_cents: i64,
+    pub total_postage_cents: i64,
+    /// CJ's delivery-time text (e.g. "7-12 days"), when reported.
+    pub aging: Option<String>,
+}
+
+/// Normalize a `POST /logistic/freightCalculate` `data` payload
+/// into quote rows. Rows without a logistics name or any parseable
+/// price are skipped rather than guessed.
+pub fn freight_quotes(data: &Value) -> Vec<CjFreightQuote> {
+    list_entries(data, &["list", "content", "logisticsList", "freightList"])
+        .into_iter()
+        .filter_map(|row| {
+            let logistics_name = get_str(row, &["logisticName", "logisticsName", "name"])?;
+            let price_cents = get_cents(row, &["logisticPrice", "logisticsPrice", "price"])?;
+            let taxes_cents = get_cents(row, &["taxesFee", "taxFee", "taxes"]).unwrap_or(0);
+            let total_postage_cents =
+                get_cents(row, &["totalPostageFee", "totalPostage", "totalPrice"])
+                    .unwrap_or(price_cents + taxes_cents);
+            Some(CjFreightQuote {
+                logistics_name,
+                price_cents,
+                taxes_cents,
+                total_postage_cents,
+                aging: get_str(row, &["logisticAging", "logisticsAging", "aging", "deliveryTime"]),
+            })
+        })
+        .collect()
+}
+
+/// The outcome of `POST /shopping/order/createOrderV3`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjCreatedOrder {
+    /// CJ's own order id (used for confirm/pay/detail/cancel calls).
+    pub cj_order_id: String,
+    pub order_code: Option<String>,
+    /// CJ's raw order status string (e.g. "UNPAID").
+    pub status: String,
+    pub total_cents: Option<i64>,
+}
+
+/// Normalize a `POST /shopping/order/createOrderV3` `data` payload.
+/// A missing order id yields an empty `cj_order_id` — the service
+/// treats that as a failed creation, never a success.
+pub fn created_order(data: &Value) -> CjCreatedOrder {
+    CjCreatedOrder {
+        cj_order_id: get_str(data, &["cjOrderId", "orderId", "id"]).unwrap_or_default(),
+        order_code: get_str(data, &["orderCode", "cjOrderCode"]),
+        status: get_str(data, &["orderStatus", "status"]).unwrap_or_default(),
+        total_cents: get_cents(data, &["orderTotalAmount", "totalAmount", "orderAmount"]),
+    }
+}
+
+/// The CJ wallet balance (`GET /shopping/pay/getBalance`), in cents.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjBalance {
+    pub amount_cents: i64,
+    pub no_withdrawal_cents: i64,
+    pub freeze_cents: i64,
+}
+
+/// Normalize a `GET /shopping/pay/getBalance` `data` payload.
+pub fn balance(data: &Value) -> CjBalance {
+    CjBalance {
+        amount_cents: get_cents(data, &["amount", "balance"]).unwrap_or(0),
+        no_withdrawal_cents: get_cents(data, &["noWithdrawalAmount"]).unwrap_or(0),
+        freeze_cents: get_cents(data, &["freezeAmount", "frozenAmount"]).unwrap_or(0),
+    }
+}
+
+/// The fulfillment-relevant slice of `GET /shopping/getOrderDetail`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjOrderDetailInfo {
+    pub cj_order_id: String,
+    pub order_code: Option<String>,
+    /// CJ's raw order status string (e.g. "SHIPPED").
+    pub raw_status: String,
+    pub tracking_number: Option<String>,
+    pub logistics_name: Option<String>,
+    pub total_cents: Option<i64>,
+}
+
+/// Normalize a `GET /shopping/getOrderDetail` `data` payload.
+pub fn order_detail_info(data: &Value) -> CjOrderDetailInfo {
+    CjOrderDetailInfo {
+        cj_order_id: get_str(data, &["cjOrderId", "orderId", "id"]).unwrap_or_default(),
+        order_code: get_str(data, &["orderCode", "cjOrderCode"]),
+        raw_status: get_str(data, &["orderStatus", "status"]).unwrap_or_default(),
+        tracking_number: get_str(data, &["trackNumber", "trackingNumber"]),
+        logistics_name: get_str(data, &["logisticsName", "logisticName"]),
+        total_cents: get_cents(data, &["orderTotalAmount", "totalAmount", "orderAmount"]),
+    }
+}
+
+/// Map a raw CJ order status onto a fulfillment status
+/// (`created`/`paid`/`processing`/`shipped`/`delivered`/`cancelled`
+/// — the constants live in fulfillment.rs). CJ's `PENDING` means
+/// the order is paid and waiting to be processed. Unknown statuses
+/// yield `None`: sync then keeps the current status rather than
+/// guessing.
+pub fn fulfillment_status_for_cj(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_uppercase().as_str() {
+        "CREATED" | "UNPAID" | "IN_CART" => Some("created"),
+        "PENDING" => Some("paid"),
+        "PROCESSING" | "UNSHIPPED" => Some("processing"),
+        "SHIPPED" => Some("shipped"),
+        "DELIVERED" => Some("delivered"),
+        "CANCELLED" | "CANCELED" => Some("cancelled"),
+        _ => None,
+    }
+}
+
+/// Split a stored full name into (first, rest) on the first run of
+/// whitespace, for CJ's firstName/lastName fields. A single-token
+/// name is duplicated — CJ requires a last name.
+pub fn split_full_name(full: &str) -> (String, String) {
+    let trimmed = full.trim();
+    match trimmed.split_once(char::is_whitespace) {
+        Some((first, rest)) if !rest.trim().is_empty() => {
+            (first.trim().to_string(), rest.trim().to_string())
+        }
+        _ => (trimmed.to_string(), trimmed.to_string()),
+    }
+}
+
+/// Resolve a stored free-text country (the address form takes a
+/// plain name or a 2-letter code) to the ISO 3166-1 alpha-2 code CJ
+/// expects. Two-letter input passes through uppercased; common
+/// country names map through the table below; anything else yields
+/// `None` and the caller fails with a clear message.
+pub fn country_code(country: &str) -> Option<String> {
+    let trimmed = country.trim();
+    if trimmed.len() == 2 && trimmed.chars().all(|c| c.is_ascii_alphabetic()) {
+        return Some(trimmed.to_ascii_uppercase());
+    }
+    let code = match trimmed.to_lowercase().as_str() {
+        "united states" | "united states of america" | "usa" | "u.s.a." | "america" => "US",
+        "united kingdom" | "great britain" | "britain" | "england" | "scotland" | "wales" | "uk" => "GB",
+        "canada" => "CA",
+        "australia" => "AU",
+        "new zealand" => "NZ",
+        "germany" => "DE",
+        "france" => "FR",
+        "spain" => "ES",
+        "italy" => "IT",
+        "portugal" => "PT",
+        "netherlands" | "holland" => "NL",
+        "belgium" => "BE",
+        "switzerland" => "CH",
+        "austria" => "AT",
+        "ireland" => "IE",
+        "denmark" => "DK",
+        "sweden" => "SE",
+        "norway" => "NO",
+        "finland" => "FI",
+        "iceland" => "IS",
+        "poland" => "PL",
+        "czech republic" | "czechia" => "CZ",
+        "slovakia" => "SK",
+        "hungary" => "HU",
+        "greece" => "GR",
+        "romania" => "RO",
+        "bulgaria" => "BG",
+        "croatia" => "HR",
+        "slovenia" => "SI",
+        "estonia" => "EE",
+        "latvia" => "LV",
+        "lithuania" => "LT",
+        "luxembourg" => "LU",
+        "malta" => "MT",
+        "cyprus" => "CY",
+        "ukraine" => "UA",
+        "russia" | "russian federation" => "RU",
+        "turkey" | "türkiye" => "TR",
+        "israel" => "IL",
+        "united arab emirates" | "uae" => "AE",
+        "saudi arabia" => "SA",
+        "qatar" => "QA",
+        "kuwait" => "KW",
+        "india" => "IN",
+        "bangladesh" => "BD",
+        "pakistan" => "PK",
+        "sri lanka" => "LK",
+        "nepal" => "NP",
+        "china" => "CN",
+        "hong kong" => "HK",
+        "taiwan" => "TW",
+        "japan" => "JP",
+        "south korea" | "korea" => "KR",
+        "singapore" => "SG",
+        "malaysia" => "MY",
+        "thailand" => "TH",
+        "vietnam" | "viet nam" => "VN",
+        "indonesia" => "ID",
+        "philippines" => "PH",
+        "mexico" => "MX",
+        "brazil" => "BR",
+        "argentina" => "AR",
+        "chile" => "CL",
+        "colombia" => "CO",
+        "peru" => "PE",
+        "south africa" => "ZA",
+        "nigeria" => "NG",
+        "kenya" => "KE",
+        "egypt" => "EG",
+        "morocco" => "MA",
+        _ => return None,
+    };
+    Some(code.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1135,6 +1366,142 @@ mod tests {
         assert_eq!(stock.rows[0].cj_inventory, 700);
         assert_eq!(stock.rows[0].factory_inventory, 112);
         assert_eq!(stock.rows[1].warehouse_name.as_deref(), Some("US Warehouse"));
+    }
+
+    const FREIGHT_FIXTURE: &str = r#"[
+        {
+            "logisticName": "CJPacket Fast Line",
+            "logisticPrice": "4.20",
+            "logisticAging": "7-12 days",
+            "taxesFee": "0.35",
+            "totalPostageFee": "4.55"
+        },
+        {
+            "logisticName": "DHL Express",
+            "logisticPrice": 18.90,
+            "logisticAging": "3-5 days",
+            "totalPostageFee": 19.40
+        },
+        { "logisticPrice": "1.00" },
+        { "logisticName": "No price, skipped" }
+    ]"#;
+
+    const CREATED_ORDER_FIXTURE: &str = r#"{
+        "orderId": "240106000001",
+        "cjOrderId": "SD240106000001",
+        "orderCode": "SD240106000001",
+        "orderStatus": "UNPAID",
+        "orderTotalAmount": "23.75"
+    }"#;
+
+    const BALANCE_FIXTURE: &str = r#"{
+        "amount": "152.30",
+        "noWithdrawalAmount": "10.00",
+        "freezeAmount": 5
+    }"#;
+
+    const ORDER_DETAIL_FIXTURE: &str = r#"{
+        "orderId": "240106000001",
+        "orderCode": "SD240106000001",
+        "orderStatus": "SHIPPED",
+        "trackNumber": "YT24106000001",
+        "logisticsName": "CJPacket Fast Line",
+        "orderTotalAmount": "23.75"
+    }"#;
+
+    #[test]
+    fn freight_fixture_parses_rows_to_cents() {
+        let data: Value = serde_json::from_str(FREIGHT_FIXTURE).unwrap();
+        let quotes = freight_quotes(&data);
+        assert_eq!(quotes.len(), 2, "rows without a name or price are skipped");
+        assert_eq!(quotes[0].logistics_name, "CJPacket Fast Line");
+        assert_eq!(quotes[0].price_cents, 420);
+        assert_eq!(quotes[0].taxes_cents, 35);
+        assert_eq!(quotes[0].total_postage_cents, 455);
+        assert_eq!(quotes[0].aging.as_deref(), Some("7-12 days"));
+        assert_eq!(quotes[1].price_cents, 1890, "numeric prices parse exactly");
+        assert_eq!(quotes[1].taxes_cents, 0, "missing taxes default to zero");
+        assert_eq!(quotes[1].total_postage_cents, 1940);
+    }
+
+    #[test]
+    fn created_order_fixture_parses_ids_status_and_total() {
+        let data: Value = serde_json::from_str(CREATED_ORDER_FIXTURE).unwrap();
+        let created = created_order(&data);
+        assert_eq!(created.cj_order_id, "SD240106000001", "cjOrderId wins over orderId");
+        assert_eq!(created.order_code.as_deref(), Some("SD240106000001"));
+        assert_eq!(created.status, "UNPAID");
+        assert_eq!(created.total_cents, Some(2375));
+
+        let empty = created_order(&serde_json::json!({}));
+        assert_eq!(empty.cj_order_id, "", "missing id stays empty so the service can fail it");
+        assert_eq!(empty.total_cents, None);
+    }
+
+    #[test]
+    fn balance_fixture_parses_all_three_amounts() {
+        let data: Value = serde_json::from_str(BALANCE_FIXTURE).unwrap();
+        let parsed = balance(&data);
+        assert_eq!(parsed.amount_cents, 15230);
+        assert_eq!(parsed.no_withdrawal_cents, 1000);
+        assert_eq!(parsed.freeze_cents, 500);
+    }
+
+    #[test]
+    fn order_detail_fixture_parses_status_and_tracking() {
+        let data: Value = serde_json::from_str(ORDER_DETAIL_FIXTURE).unwrap();
+        let detail = order_detail_info(&data);
+        assert_eq!(detail.cj_order_id, "240106000001");
+        assert_eq!(detail.raw_status, "SHIPPED");
+        assert_eq!(detail.tracking_number.as_deref(), Some("YT24106000001"));
+        assert_eq!(detail.logistics_name.as_deref(), Some("CJPacket Fast Line"));
+        assert_eq!(detail.total_cents, Some(2375));
+    }
+
+    #[test]
+    fn cj_status_mapping_table() {
+        assert_eq!(fulfillment_status_for_cj("UNPAID"), Some("created"));
+        assert_eq!(fulfillment_status_for_cj("CREATED"), Some("created"));
+        assert_eq!(fulfillment_status_for_cj("IN_CART"), Some("created"));
+        assert_eq!(fulfillment_status_for_cj("PENDING"), Some("paid"));
+        assert_eq!(fulfillment_status_for_cj("PROCESSING"), Some("processing"));
+        assert_eq!(fulfillment_status_for_cj("UNSHIPPED"), Some("processing"));
+        assert_eq!(fulfillment_status_for_cj("SHIPPED"), Some("shipped"));
+        assert_eq!(fulfillment_status_for_cj("DELIVERED"), Some("delivered"));
+        assert_eq!(fulfillment_status_for_cj("CANCELLED"), Some("cancelled"));
+        assert_eq!(fulfillment_status_for_cj(" shipped "), Some("shipped"), "case/space tolerant");
+        assert_eq!(fulfillment_status_for_cj("SOMETHING_ELSE"), None);
+        assert_eq!(fulfillment_status_for_cj(""), None);
+    }
+
+    #[test]
+    fn full_names_split_on_the_first_space() {
+        assert_eq!(
+            split_full_name("Mary Jane Watson"),
+            ("Mary".to_string(), "Jane Watson".to_string())
+        );
+        assert_eq!(
+            split_full_name("  John   Doe  "),
+            ("John".to_string(), "Doe".to_string())
+        );
+        assert_eq!(
+            split_full_name("Madonna"),
+            ("Madonna".to_string(), "Madonna".to_string()),
+            "single-token names are duplicated — CJ requires a last name"
+        );
+    }
+
+    #[test]
+    fn country_codes_resolve_names_and_pass_codes_through() {
+        assert_eq!(country_code("US").as_deref(), Some("US"));
+        assert_eq!(country_code(" us ").as_deref(), Some("US"));
+        assert_eq!(country_code("United States").as_deref(), Some("US"));
+        assert_eq!(country_code("United States of America").as_deref(), Some("US"));
+        assert_eq!(country_code("United Kingdom").as_deref(), Some("GB"));
+        assert_eq!(country_code("Germany").as_deref(), Some("DE"));
+        assert_eq!(country_code("Bangladesh").as_deref(), Some("BD"));
+        assert_eq!(country_code("Narnia"), None);
+        assert_eq!(country_code(""), None);
     }
 
     #[test]

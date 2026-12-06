@@ -21,11 +21,13 @@ use crate::{
 
 use super::{
     dto::{
-        CjCategoryNodeResponse, CjProductPreview, CjProductStockResponse,
+        CjCategoryNodeResponse, CjFreightQuoteResponse, CjFulfillmentResponse,
+        CjFulfillmentViewResponse, CjProductPreview, CjProductStockResponse,
         CjSearchItemResponse, CjSearchQuery, CjSettingsResponse,
-        CjWarehouseResponse, ImportRequest, SyncAllResponse,
-        UpdateCjSettingsRequest,
+        CjWarehouseResponse, CreateCjOrderRequest, FreightQuoteRequest,
+        ImportRequest, SyncAllResponse, UpdateCjSettingsRequest,
     },
+    fulfillment::CjFulfillmentService,
     service::{CjService, CjSettingsService},
 };
 
@@ -39,6 +41,12 @@ fn settings_service(
 
 fn catalog_service<'a>(state: &'a AppState) -> CjService<'a, super::client::CjHttpClient> {
     CjService::new(&state.db, &state.cj_client)
+}
+
+fn fulfillment_service<'a>(
+    state: &'a AppState,
+) -> CjFulfillmentService<'a, super::client::CjHttpClient> {
+    CjFulfillmentService::new(&state.db, &state.cj_client)
 }
 
 // --- Connection settings ---------------------------------------------------
@@ -154,6 +162,75 @@ async fn sync_all(
     Ok(responses::ok("CJ sync completed", summary))
 }
 
+// --- Order fulfillment (Batch B) ---------------------------------------------
+// Every handler is an explicit admin action: freight quotes, order
+// creation and payment happen ONLY here, never from checkout or a
+// webhook.
+
+async fn get_fulfillment(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+) -> OkJson<CjFulfillmentViewResponse> {
+    let view = fulfillment_service(&state).view(&order_id).await?;
+    Ok(responses::ok("CJ fulfillment retrieved", view))
+}
+
+async fn freight(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+    Json(input): Json<FreightQuoteRequest>,
+) -> OkJson<Vec<CjFreightQuoteResponse>> {
+    let quotes = fulfillment_service(&state).freight(&order_id, input).await?;
+    Ok(responses::ok("CJ freight quotes retrieved", quotes))
+}
+
+async fn create_fulfillment(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+    Json(input): Json<CreateCjOrderRequest>,
+) -> OkJson<CjFulfillmentResponse> {
+    let record = fulfillment_service(&state)
+        .create(admin.0.user_id, &order_id, input)
+        .await?;
+    Ok(responses::created("CJ order created", record))
+}
+
+async fn confirm_pay_fulfillment(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+) -> OkJson<CjFulfillmentResponse> {
+    let record = fulfillment_service(&state)
+        .confirm_pay(admin.0.user_id, &order_id)
+        .await?;
+    Ok(responses::ok("CJ order confirmed and paid", record))
+}
+
+async fn sync_fulfillment(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+) -> OkJson<CjFulfillmentResponse> {
+    let record = fulfillment_service(&state)
+        .sync(admin.0.user_id, &order_id)
+        .await?;
+    Ok(responses::ok("CJ fulfillment synced", record))
+}
+
+async fn cancel_fulfillment(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(order_id): Path<String>,
+) -> OkJson<CjFulfillmentResponse> {
+    let record = fulfillment_service(&state)
+        .cancel(admin.0.user_id, &order_id)
+        .await?;
+    Ok(responses::ok("CJ order cancelled", record))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
@@ -168,4 +245,16 @@ pub fn router() -> Router<AppState> {
         .route("/admin/cj/products/{id}/stock", get(product_stock))
         .route("/admin/cj/products/{id}/sync", post(sync_one))
         .route("/admin/cj/sync-all", post(sync_all))
+        .route("/admin/cj/orders/{order_id}", get(get_fulfillment))
+        .route("/admin/cj/orders/{order_id}/freight", post(freight))
+        .route("/admin/cj/orders/{order_id}/create", post(create_fulfillment))
+        .route(
+            "/admin/cj/orders/{order_id}/confirm-pay",
+            post(confirm_pay_fulfillment),
+        )
+        .route("/admin/cj/orders/{order_id}/sync", post(sync_fulfillment))
+        .route(
+            "/admin/cj/orders/{order_id}/cancel",
+            post(cancel_fulfillment),
+        )
 }

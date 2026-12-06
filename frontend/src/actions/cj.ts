@@ -13,6 +13,9 @@ import { backend, runAction } from "@/server/backend";
 import type { Product } from "@/types/product";
 import type {
   CjCategoryNode,
+  CjFreightQuote,
+  CjFulfillment,
+  CjFulfillmentView,
   CjProductStock,
   CjSearchItem,
   CjSettings,
@@ -76,4 +79,54 @@ export async function cjImportAction(input: {
 
 export async function cjSyncAllAction() {
   return runAction(() => backend.post<CjSyncAllResult>("/admin/cj/sync-all"));
+}
+
+// ---------------------------------------------------------------------------
+// Order fulfillment (Batch B) — admin clicks only. Creating a CJ
+// order and paying it (real CJ balance) happen exclusively through
+// these actions from the admin order detail page.
+// ---------------------------------------------------------------------------
+
+export async function getCjFulfillmentAction(orderId: string) {
+  return runAction(() =>
+    backend.get<CjFulfillmentView>(`/admin/cj/orders/${orderId}`),
+  );
+}
+
+export async function cjFreightQuotesAction(
+  orderId: string,
+  startCountryCode?: string,
+) {
+  return runAction(() =>
+    backend.post<CjFreightQuote[]>(`/admin/cj/orders/${orderId}/freight`, {
+      start_country_code: startCountryCode,
+    }),
+  );
+}
+
+export async function cjCreateOrderAction(
+  orderId: string,
+  input: { logistics_name: string; sandbox: boolean; freight_cents?: number },
+) {
+  return runAction(() =>
+    backend.post<CjFulfillment>(`/admin/cj/orders/${orderId}/create`, input),
+  );
+}
+
+export async function cjConfirmPayAction(orderId: string) {
+  return runAction(() =>
+    backend.post<CjFulfillment>(`/admin/cj/orders/${orderId}/confirm-pay`),
+  );
+}
+
+export async function cjSyncFulfillmentAction(orderId: string) {
+  return runAction(() =>
+    backend.post<CjFulfillment>(`/admin/cj/orders/${orderId}/sync`),
+  );
+}
+
+export async function cjCancelFulfillmentAction(orderId: string) {
+  return runAction(() =>
+    backend.post<CjFulfillment>(`/admin/cj/orders/${orderId}/cancel`),
+  );
 }

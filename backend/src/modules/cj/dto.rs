@@ -7,10 +7,19 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::mapping::{
-    sell_price_cents, CjCategoryNode, CjProductDetail, CjSearchItem, CjStockRow,
-    CjVariantStock, CjWarehouse,
+use super::{
+    fulfillment::CjFulfillment,
+    mapping::{
+        sell_price_cents, CjBalance, CjCategoryNode, CjFreightQuote, CjProductDetail,
+        CjSearchItem, CjStockRow, CjVariantStock, CjWarehouse,
+    },
 };
+
+fn rfc3339(dt: mongodb::bson::DateTime) -> String {
+    chrono::DateTime::from_timestamp_millis(dt.timestamp_millis())
+        .map(|c| c.to_rfc3339())
+        .unwrap_or_default()
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CjSearchQuery {
@@ -245,6 +254,123 @@ pub struct CjProductStockResponse {
     pub name: String,
     pub total: i64,
     pub variants: Vec<CjVariantStockResponse>,
+}
+
+// ---------------------------------------------------------------------------
+// Order fulfillment (Batch B)
+// ---------------------------------------------------------------------------
+
+/// Freight quote request. The destination always comes from the
+/// order's shipping address; only the origin is optional (CJ's main
+/// warehouses are in China, hence the CN default in the service).
+#[derive(Debug, Deserialize)]
+pub struct FreightQuoteRequest {
+    #[serde(default)]
+    pub start_country_code: Option<String>,
+}
+
+/// Create-order request: the admin picks one of the quoted
+/// logistics options; `freight_cents` is that quote's total postage,
+/// stored on the fulfillment record for reference. `sandbox` asks
+/// CJ for a test order (no real stock or money movement).
+#[derive(Debug, Deserialize)]
+pub struct CreateCjOrderRequest {
+    pub logistics_name: String,
+    #[serde(default)]
+    pub sandbox: bool,
+    #[serde(default)]
+    pub freight_cents: Option<i64>,
+}
+
+/// One CJ freight option, money in integer cents.
+#[derive(Debug, Serialize)]
+pub struct CjFreightQuoteResponse {
+    pub logistics_name: String,
+    pub price_cents: i64,
+    pub taxes_cents: i64,
+    pub total_postage_cents: i64,
+    pub aging: Option<String>,
+}
+
+impl From<&CjFreightQuote> for CjFreightQuoteResponse {
+    fn from(quote: &CjFreightQuote) -> Self {
+        Self {
+            logistics_name: quote.logistics_name.clone(),
+            price_cents: quote.price_cents,
+            taxes_cents: quote.taxes_cents,
+            total_postage_cents: quote.total_postage_cents,
+            aging: quote.aging.clone(),
+        }
+    }
+}
+
+/// CJ wallet balance, money in integer cents.
+#[derive(Debug, Serialize)]
+pub struct CjBalanceResponse {
+    pub amount_cents: i64,
+    pub no_withdrawal_cents: i64,
+    pub freeze_cents: i64,
+}
+
+impl From<&CjBalance> for CjBalanceResponse {
+    fn from(balance: &CjBalance) -> Self {
+        Self {
+            amount_cents: balance.amount_cents,
+            no_withdrawal_cents: balance.no_withdrawal_cents,
+            freeze_cents: balance.freeze_cents,
+        }
+    }
+}
+
+/// One order's CJ fulfillment record, as served to the admin UI.
+#[derive(Debug, Serialize)]
+pub struct CjFulfillmentResponse {
+    pub order_id: String,
+    pub cj_order_id: Option<String>,
+    pub cj_order_code: Option<String>,
+    pub status: String,
+    pub logistics_name: Option<String>,
+    pub freight_cents: i64,
+    pub cj_total_cents: Option<i64>,
+    pub tracking_number: Option<String>,
+    pub sandbox: bool,
+    pub last_error: Option<String>,
+    pub last_synced_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&CjFulfillment> for CjFulfillmentResponse {
+    fn from(record: &CjFulfillment) -> Self {
+        Self {
+            order_id: record.order_id.to_hex(),
+            cj_order_id: record.cj_order_id.clone(),
+            cj_order_code: record.cj_order_code.clone(),
+            status: record.status.clone(),
+            logistics_name: record.logistics_name.clone(),
+            freight_cents: record.freight_cents,
+            cj_total_cents: record.cj_total_cents,
+            tracking_number: record.tracking_number.clone(),
+            sandbox: record.sandbox,
+            last_error: record.last_error.clone(),
+            last_synced_at: record.last_synced_at.map(rfc3339),
+            created_at: rfc3339(record.created_at),
+            updated_at: rfc3339(record.updated_at),
+        }
+    }
+}
+
+/// The fulfillment panel's initial payload: whether the order has
+/// CJ-linked items at all (the panel renders only then), the stored
+/// record if one exists, and the live CJ balance for display
+/// (`None` when CJ is not connected or the lookup failed — the
+/// panel must still render).
+#[derive(Debug, Serialize)]
+pub struct CjFulfillmentViewResponse {
+    pub configured: bool,
+    pub has_cj_items: bool,
+    pub fulfillment: Option<CjFulfillmentResponse>,
+    pub balance: Option<CjBalanceResponse>,
 }
 
 #[derive(Debug, Serialize)]

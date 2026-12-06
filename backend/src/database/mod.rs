@@ -439,5 +439,31 @@ pub async fn init_indexes(db: &Database) -> anyhow::Result<()> {
         .await
         .context("audit_logs.entity index")?;
 
+    // --- CJ fulfillments (Batch B) ---
+    // One fulfillment record per local order; the CJ order id is
+    // indexed for support lookups from CJ's side.
+    let cj_fulfillments = db.collection::<mongodb::bson::Document>("cj_fulfillments");
+    cj_fulfillments
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "orderId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("cj_fulfillments.order unique index")?;
+    cj_fulfillments
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "cjOrderId": 1 })
+                .build(),
+        )
+        .await
+        .context("cj_fulfillments.cjOrder index")?;
+
     Ok(())
 }

@@ -609,6 +609,65 @@ mod tests {
             }
         }
 
+        // Batch B order calls: not exercised by the catalog tests;
+        // the fulfillment tests have their own recording mock.
+        fn freight_calculate(
+            &self,
+            _start_country_code: &str,
+            _end_country_code: &str,
+            _items: &[mapping::CjFreightItem],
+            _zip: Option<&str>,
+        ) -> impl Future<Output = AppResult<Vec<mapping::CjFreightQuote>>> + Send {
+            async move { Ok(Vec::new()) }
+        }
+
+        fn create_order(
+            &self,
+            _payload: &serde_json::Value,
+        ) -> impl Future<Output = AppResult<mapping::CjCreatedOrder>> + Send {
+            async move { Err(AppError::ServiceUnavailable("mock".into())) }
+        }
+
+        fn confirm_order(
+            &self,
+            _cj_order_id: &str,
+        ) -> impl Future<Output = AppResult<()>> + Send {
+            async move { Ok(()) }
+        }
+
+        fn get_balance(
+            &self,
+        ) -> impl Future<Output = AppResult<mapping::CjBalance>> + Send {
+            async move {
+                Ok(mapping::CjBalance {
+                    amount_cents: 0,
+                    no_withdrawal_cents: 0,
+                    freeze_cents: 0,
+                })
+            }
+        }
+
+        fn pay_balance(
+            &self,
+            _cj_order_id: &str,
+        ) -> impl Future<Output = AppResult<()>> + Send {
+            async move { Ok(()) }
+        }
+
+        fn order_detail(
+            &self,
+            _cj_order_id: &str,
+        ) -> impl Future<Output = AppResult<mapping::CjOrderDetailInfo>> + Send {
+            async move { Err(AppError::NotFound("mock".into())) }
+        }
+
+        fn cancel_order(
+            &self,
+            _cj_order_id: &str,
+        ) -> impl Future<Output = AppResult<()>> + Send {
+            async move { Ok(()) }
+        }
+
         fn product_detail(
             &self,
             cj_product_id: &str,

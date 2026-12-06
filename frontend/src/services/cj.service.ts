@@ -1,9 +1,15 @@
 import {
+  cjCancelFulfillmentAction,
+  cjConfirmPayAction,
+  cjCreateOrderAction,
+  cjFreightQuotesAction,
   cjImportAction,
   cjSearchAction,
   cjSyncAllAction,
+  cjSyncFulfillmentAction,
   deleteCjSettingsAction,
   getCjCategoriesAction,
+  getCjFulfillmentAction,
   getCjProductStockAction,
   getCjSettingsAction,
   getCjWarehousesAction,
@@ -33,4 +39,19 @@ export const cjService = {
   import: async (input: { cj_product_id: string; category_id: string }) =>
     unwrap(await cjImportAction(input)),
   syncAll: async () => unwrap(await cjSyncAllAction()),
+  // Order fulfillment (Batch B)
+  getFulfillment: async (orderId: string) =>
+    unwrap(await getCjFulfillmentAction(orderId)),
+  freightQuotes: async (orderId: string, startCountryCode?: string) =>
+    unwrap(await cjFreightQuotesAction(orderId, startCountryCode)),
+  createOrder: async (
+    orderId: string,
+    input: { logistics_name: string; sandbox: boolean; freight_cents?: number },
+  ) => unwrap(await cjCreateOrderAction(orderId, input)),
+  confirmPay: async (orderId: string) =>
+    unwrap(await cjConfirmPayAction(orderId)),
+  syncFulfillment: async (orderId: string) =>
+    unwrap(await cjSyncFulfillmentAction(orderId)),
+  cancelFulfillment: async (orderId: string) =>
+    unwrap(await cjCancelFulfillmentAction(orderId)),
 };
