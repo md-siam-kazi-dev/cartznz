@@ -3,15 +3,16 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 
 import {
   AdminCard,
@@ -45,6 +46,11 @@ import type {
  * Impeccable anti-pattern standard: neutral palette, borders over
  * shadows, no gradients, tabular numerals, Lucide icons only.
  */
+
+const salesChartConfig = {
+  gross_sales: { label: "Gross sales", color: "var(--chart-2)" },
+  net_revenue: { label: "Net revenue", color: "var(--chart-1)" },
+} satisfies ChartConfig;
 
 const PRESETS = [
   { days: 7, label: "7d" },
@@ -239,48 +245,59 @@ function SalesSection({ range }: { range: RangeParams }) {
               </span>
             </div>
             <div className="h-64" role="img" aria-label={chartSummary}>
-              <ResponsiveContainer width="100%" height="100%">
+              <ChartContainer
+                config={salesChartConfig}
+                className="aspect-auto h-full w-full"
+              >
                 <LineChart
+                  accessibilityLayer
                   data={data.buckets}
                   margin={{ top: 4, right: 8, bottom: 0, left: 8 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid vertical={false} />
                   <XAxis
                     dataKey="period_start"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
                     tick={{ fontSize: 11 }}
                     tickFormatter={(value: string) => value.slice(5)}
                     minTickGap={24}
                   />
                   <YAxis
+                    tickLine={false}
+                    axisLine={false}
                     tick={{ fontSize: 11 }}
                     tickFormatter={(value: number) =>
                       `$${(value / 100).toLocaleString()}`
                     }
                     width={72}
                   />
-                  <Tooltip
-                    formatter={(value, name) => [
-                      formatUsd(Number(value ?? 0)),
-                      name === "gross_sales" ? "Gross sales" : "Net revenue",
-                    ]}
-                    labelFormatter={(label) => `Period starting ${label}`}
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        labelFormatter={(label) => `Period starting ${label}`}
+                        formatter={(value) => formatUsd(Number(value ?? 0))}
+                      />
+                    }
                   />
                   <Line
                     type="monotone"
                     dataKey="gross_sales"
-                    stroke="#737373"
+                    stroke="var(--color-gross_sales)"
                     strokeWidth={1.5}
                     dot={false}
                   />
                   <Line
                     type="monotone"
                     dataKey="net_revenue"
-                    stroke="#171717"
+                    stroke="var(--color-net_revenue)"
                     strokeWidth={2}
                     dot={false}
                   />
+                  <ChartLegend content={<ChartLegendContent />} />
                 </LineChart>
-              </ResponsiveContainer>
+              </ChartContainer>
             </div>
             <p className="mt-3 text-sm text-muted-foreground">{chartSummary}</p>
             <details className="mt-3">

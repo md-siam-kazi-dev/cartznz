@@ -38,6 +38,12 @@
   --border: #e5e5e5;
   --input: #e5e5e5;
   --ring: #a3a3a3;
+
+  /* Chart series (shadcn chart components): the same neutrals the
+     hand-rolled charts used — near-black primary series, mid-grey
+     secondary series. */
+  --chart-1: #171717;
+  --chart-2: #737373;
 }
 
 .dark {
@@ -58,6 +64,8 @@
   --border: #303030;
   --input: #303030;
   --ring: #737373;
+  --chart-1: #fafafa;
+  --chart-2: #a3a3a3;
 }
 
 @theme inline {
@@ -83,6 +91,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

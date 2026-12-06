@@ -3,15 +3,14 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 
 import {
   AdminCard,
@@ -30,6 +29,10 @@ import { adminService } from "@/services/admin.service";
 import { cn } from "@/lib/utils";
 
 const PERIODS = [7, 30, 90] as const;
+
+const revenueChartConfig = {
+  revenue: { label: "Revenue", color: "var(--chart-1)" },
+} satisfies ChartConfig;
 
 function KpiCard({
   title,
@@ -170,35 +173,51 @@ export default function AdminOverviewPage() {
               </span>
             </div>
             <div className="h-64" role="img" aria-label={chartSummary}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
+              <ChartContainer
+                config={revenueChartConfig}
+                className="aspect-auto h-full w-full"
+              >
+                <LineChart
+                  accessibilityLayer
                   data={data.revenue_series}
                   margin={{ top: 4, right: 8, bottom: 0, left: 8 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid vertical={false} />
                   <XAxis
                     dataKey="date"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
                     tick={{ fontSize: 11 }}
                     tickFormatter={(value: string) => value.slice(5)}
                     minTickGap={24}
                   />
                   <YAxis
+                    tickLine={false}
+                    axisLine={false}
                     tick={{ fontSize: 11 }}
                     tickFormatter={(value: number) =>
                       `$${(value / 100).toLocaleString()}`
                     }
                     width={72}
                   />
-                  <Tooltip
-                    formatter={(value) => [
-                      formatUsd(Number(value ?? 0)),
-                      "Revenue",
-                    ]}
-                    labelFormatter={(label) => `Date: ${label}`}
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        labelFormatter={(label) => `Date: ${label}`}
+                        formatter={(value) => formatUsd(Number(value ?? 0))}
+                      />
+                    }
                   />
-                  <Bar dataKey="revenue" fill="#171717" radius={[2, 2, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+                  <Line
+                    dataKey="revenue"
+                    type="monotone"
+                    stroke="var(--color-revenue)"
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ChartContainer>
             </div>
             <p className="mt-3 text-sm text-muted-foreground">{chartSummary}</p>
           </section>
