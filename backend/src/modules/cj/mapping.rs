@@ -661,13 +661,224 @@ pub fn product_detail(
         cj_product_id,
         name,
         sku: get_str(detail, &["sku", "productSku"]).unwrap_or_default(),
-        description: get_str(detail, &["description", "productDescription", "desc"])
-            .unwrap_or_default(),
+        // CJ descriptions are HTML; the store keeps plain text.
+        description: html_to_text(
+            &get_str(detail, &["description", "productDescription", "desc"]).unwrap_or_default(),
+        ),
         images,
         cost_cents: get_cents(detail, &["sellPrice", "nowPrice", "price"]),
         stock,
         variants,
     })
+}
+
+// ---------------------------------------------------------------------------
+// HTML description cleanup
+// ---------------------------------------------------------------------------
+
+/// CJ product descriptions are rich HTML (paragraphs, embedded
+/// images, spec tables, inline styles). Cartznz stores and renders
+/// descriptions as plain text — the product page prints them with
+/// `whitespace-pre-line` — so an import converts at mapping time:
+/// block-level tags become line breaks, list items get a "- "
+/// marker, every other tag is dropped (images already arrive via
+/// the images array), script/style blocks are removed with their
+/// content, and HTML entities are decoded. The admin editor and
+/// the SEO snippet then show readable text instead of raw markup.
+pub fn html_to_text(html: &str) -> String {
+    let without_scripts = strip_element_blocks(html, "script");
+    let without_styles = strip_element_blocks(&without_scripts, "style");
+    let mut out = String::with_capacity(without_styles.len());
+    let mut rest = without_styles.as_str();
+    while !rest.is_empty() {
+        match rest.find('<') {
+            None => {
+                out.push_str(rest);
+                break;
+            }
+            Some(lt) => {
+                out.push_str(&rest[..lt]);
+                let after = &rest[lt..];
+                if let Some(comment_end) = after.strip_prefix("<!--") {
+                    match comment_end.find("-->") {
+                        Some(end) => {
+                            rest = &comment_end[end + 3..];
+                            continue;
+                        }
+                        None => break,
+                    }
+                }
+                match after.find('>') {
+                    None => break, // unterminated tag: drop the tail
+                    Some(gt) => {
+                        let tag = &after[1..gt];
+                        out.push_str(tag_replacement(tag));
+                        rest = &after[gt + 1..];
+                    }
+                }
+            }
+        }
+    }
+    normalize_text(&decode_entities(&out))
+}
+
+/// Remove `<tag ...>...</tag>` blocks (script/style) including
+/// their content; an unterminated block swallows the rest.
+fn strip_element_blocks(html: &str, tag: &str) -> String {
+    let lower = html.to_lowercase();
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut out = String::with_capacity(html.len());
+    let mut cursor = 0;
+    while let Some(found) = lower[cursor..].find(&open) {
+        let start = cursor + found;
+        out.push_str(&html[cursor..start]);
+        match lower[start..].find(&close) {
+            Some(end) => cursor = start + end + close.len(),
+            None => {
+                cursor = html.len();
+                break;
+            }
+        }
+    }
+    out.push_str(&html[cursor..]);
+    out
+}
+
+/// The text a single tag contributes: a line break for block-level
+/// boundaries, a bullet for list items, nothing for inline tags.
+fn tag_replacement(tag: &str) -> &'static str {
+    let trimmed = tag.trim_start();
+    let (closing, name_part) = match trimmed.strip_prefix('/') {
+        Some(rest) => (true, rest),
+        None => (false, trimmed),
+    };
+    let name: String = name_part
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_lowercase();
+    match (closing, name.as_str()) {
+        (false, "br") => "\n",
+        (false, "li") => "\n- ",
+        (false, "tr") => "\n",
+        // li/tr closers emit nothing: the next item/row opening (or
+        // the list/table closer) already supplies the line break,
+        // and doubling them would blank-line every row.
+        (true, "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+            | "blockquote" | "section" | "article" | "ul" | "ol" | "table") => "\n",
+        _ => "",
+    }
+}
+
+/// Decode the common named entities and any numeric (`&#123;` /
+/// `&#x1F600;`) entity; unknown entities pass through untouched.
+fn decode_entities(text: &str) -> String {
+    if !text.contains('&') {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp..];
+        let decoded = after
+            .find(';')
+            .filter(|end| *end <= 12)
+            .and_then(|end| {
+                let entity = &after[1..end];
+                decode_entity(entity).map(|d| (d, end + 1))
+            });
+        match decoded {
+            Some((replacement, consumed)) => {
+                out.push_str(&replacement);
+                rest = &after[consumed..];
+            }
+            None => {
+                out.push('&');
+                rest = &after[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn decode_entity(entity: &str) -> Option<String> {
+    if let Some(num) = entity.strip_prefix('#') {
+        let value = match num.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+            None => num.parse::<u32>().ok()?,
+        };
+        return char::from_u32(value).map(|c| c.to_string());
+    }
+    let named = match entity {
+        "nbsp" => " ",
+        "amp" => "&",
+        "lt" => "<",
+        "gt" => ">",
+        "quot" => "\"",
+        "apos" => "'",
+        "rsquo" | "lsquo" => "'",
+        "rdquo" | "ldquo" => "\"",
+        "hellip" => "…",
+        "mdash" => "—",
+        "ndash" => "–",
+        "copy" => "©",
+        "reg" => "®",
+        "trade" => "™",
+        "deg" => "°",
+        "middot" => "·",
+        "bull" => "•",
+        _ => return None,
+    };
+    Some(named.to_string())
+}
+
+/// Collapse runs of spaces/tabs inside lines, trim lines, keep
+/// single blank lines as paragraph breaks, cap the result at a
+/// sane length for a product page.
+fn normalize_text(text: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for raw_line in text.lines() {
+        let line = raw_line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if line.is_empty() {
+            if !lines.is_empty() && lines.last().map(String::as_str) != Some("") {
+                lines.push(String::new());
+            }
+        } else {
+            lines.push(line);
+        }
+    }
+    while lines.last().map(String::as_str) == Some("") {
+        lines.pop();
+    }
+    let joined = lines.join("\n");
+    if joined.chars().count() > 10_000 {
+        joined.chars().take(10_000).collect::<String>().trim_end().to_string()
+    } else {
+        joined
+    }
+}
+
+/// The short description for an imported product: the first
+/// paragraph of the cleaned description, capped at ~200 chars on
+/// a word boundary.
+fn short_description_from(description: &str) -> String {
+    let first = description
+        .split("\n\n")
+        .next()
+        .unwrap_or("")
+        .replace('\n', " ");
+    let first = first.trim();
+    if first.chars().count() <= 200 {
+        return first.to_string();
+    }
+    let truncated: String = first.chars().take(200).collect();
+    match truncated.rfind(' ') {
+        Some(i) if i > 40 => format!("{}…", &truncated[..i]),
+        _ => format!("{truncated}…"),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -725,7 +936,7 @@ pub fn build_product(detail: &CjProductDetail, category_id: ObjectId, now: DateT
         name: detail.name.clone(),
         slug: slugify(&detail.name),
         description: detail.description.clone(),
-        short_description: String::new(),
+        short_description: short_description_from(&detail.description),
         category_id,
         sku,
         images: detail
@@ -1241,6 +1452,55 @@ mod tests {
         );
         assert!(product.cj_auto_price);
         assert!(product.cj_last_synced_at.is_some());
+        // The fixture description is HTML ("<p>Warm fleece…</p>");
+        // the stored product carries clean text, and the short
+        // description is derived from it.
+        assert_eq!(product.description, "Warm fleece balaclava for kids.");
+        assert_eq!(product.short_description, "Warm fleece balaclava for kids.");
+    }
+
+    #[test]
+    fn html_descriptions_become_plain_text() {
+        // Paragraphs become lines; inline tags vanish.
+        assert_eq!(
+            html_to_text("<p>Warm <strong>fleece</strong> balaclava.</p><p>Second para.</p>"),
+            "Warm fleece balaclava.\nSecond para."
+        );
+        // Embedded images are dropped — they arrive via the images array.
+        assert_eq!(
+            html_to_text("<p>Text</p><img src=\"https://x/y.jpg\" alt=\"y\"><p>More</p>"),
+            "Text\nMore"
+        );
+        // Entities decode; &nbsp; collapses like a space.
+        assert_eq!(
+            html_to_text("Tom &amp; Jerry &lt;3 &quot;toons&quot; 5&deg; &#8212; &#x2603;"),
+            "Tom & Jerry <3 \"toons\" 5° — ☃"
+        );
+        // Script/style content never leaks into the text.
+        assert_eq!(
+            html_to_text("<style>.a{color:red}</style><p>Hi</p><script>var x=1;</script>"),
+            "Hi"
+        );
+        // Lists get markers; spec-table rows become lines.
+        assert_eq!(
+            html_to_text("<ul><li>One</li><li>Two</li></ul>"),
+            "- One\n- Two"
+        );
+        assert_eq!(
+            html_to_text(
+                "<table><tr><td>Material</td><td>Fleece</td></tr>\
+                 <tr><td>Size</td><td>M</td></tr></table>"
+            ),
+            "MaterialFleece\nSizeM"
+        );
+        // Inline styles and messy runs of spaces normalize away
+        // (a literal source newline stays a line break).
+        assert_eq!(
+            html_to_text("<p style=\"font-size:14px\">  Spaced   out\n text </p>"),
+            "Spaced out\ntext"
+        );
+        // Plain text passes through unchanged.
+        assert_eq!(html_to_text("Already plain."), "Already plain.");
     }
 
     #[test]
