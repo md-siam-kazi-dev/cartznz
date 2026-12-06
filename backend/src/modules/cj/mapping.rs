@@ -281,10 +281,35 @@ fn parse_variant_attributes(variant_key: &str) -> BTreeMap<String, String> {
     attributes
 }
 
-/// Stock per CJ variant id from a `GET /product/stock/queryByPid`
-/// payload, plus a product-level total when CJ reports one without
-/// variant rows.
+/// Stock per CJ variant id from a stock payload, plus a
+/// product-level total when CJ reports one without variant rows.
+///
+/// The preferred source is `GET /product/stock/getInventoryByPid`,
+/// whose `data.variantInventories[]` carry per-warehouse rows per
+/// variant; the legacy flat `list` shape (one row per variant) is
+/// still accepted as a fallback.
 pub fn stock_by_variant(data: &Value) -> (BTreeMap<String, i64>, Option<i64>) {
+    if let Some(variant_inventories) =
+        data.get("variantInventories").and_then(Value::as_array)
+    {
+        if !variant_inventories.is_empty() {
+            let mut by_variant: BTreeMap<String, i64> = BTreeMap::new();
+            for entry in variant_inventories {
+                if let Some(vid) = get_str(entry, &["vid", "variantId", "id"]) {
+                    let total: i64 =
+                        variant_stock_rows(entry).iter().map(|r| r.total).sum();
+                    *by_variant.entry(vid).or_insert(0) += total.max(0);
+                }
+            }
+            let total = get_i64(data, &["totalInventoryNum", "totalStock", "inventoryNum"])
+                .or_else(|| {
+                    data.get("inventories").and_then(Value::as_array).map(|rows| {
+                        rows.iter().map(|row| stock_row(row).total).sum::<i64>()
+                    })
+                });
+            return (by_variant, total);
+        }
+    }
     let mut by_variant: BTreeMap<String, i64> = BTreeMap::new();
     let mut total = get_i64(data, &["totalInventoryNum", "totalStock", "inventoryNum"]);
     for entry in list_entries(data, &["list", "content", "stockList", "inventoryList"]) {
@@ -304,6 +329,247 @@ pub fn stock_by_variant(data: &Value) -> (BTreeMap<String, i64>, Option<i64>) {
         }
     }
     (by_variant, total)
+}
+
+// ---------------------------------------------------------------------------
+// Categories, warehouses and warehouse-level stock (Batch A)
+// ---------------------------------------------------------------------------
+
+/// One node of CJ's 3-level category tree (`GET /product/getCategory`).
+/// Levels 1–2 do not always carry an id; level 3 always should.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjCategoryNode {
+    pub id: Option<String>,
+    pub name: String,
+    pub children: Vec<CjCategoryNode>,
+}
+
+fn category_node(value: &Value, depth: usize) -> CjCategoryNode {
+    let (name_keys, id_keys, child_keys): (&[&str], &[&str], &[&str]) = match depth {
+        0 => (
+            &["categoryFirstName", "nameEn", "name", "categoryName"],
+            &["categoryFirstId", "categoryId", "id"],
+            &[
+                "categoryFirstList",
+                "categorySecondList",
+                "children",
+                "secondList",
+            ],
+        ),
+        1 => (
+            &["categorySecondName", "nameEn", "name", "categoryName"],
+            &["categorySecondId", "categoryId", "id"],
+            &["categorySecondList", "categoryThirdList", "children", "thirdList"],
+        ),
+        _ => (&["categoryName", "nameEn", "name"], &["categoryId", "id"], &[]),
+    };
+    let children = if depth >= 2 {
+        Vec::new()
+    } else {
+        child_keys
+            .iter()
+            .find_map(|key| value.get(key).and_then(Value::as_array))
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(|child| category_node(child, depth + 1))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    CjCategoryNode {
+        id: get_str(value, id_keys),
+        name: get_str(value, name_keys)
+            .unwrap_or_else(|| "Unnamed category".to_string()),
+        children,
+    }
+}
+
+/// Normalize a `GET /product/getCategory` `data` payload into the
+/// 3-level tree.
+pub fn category_tree(data: &Value) -> Vec<CjCategoryNode> {
+    let entries: Vec<&Value> = if data.as_array().is_some() {
+        list_entries(data, &[])
+    } else {
+        list_entries(data, &["list", "content", "categories", "categoryList"])
+    };
+    entries.iter().map(|entry| category_node(entry, 0)).collect()
+}
+
+/// One CJ warehouse (`GET /product/globalWarehouseList`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjWarehouse {
+    pub id: Option<String>,
+    pub name: String,
+    pub area_id: Option<String>,
+    pub area_en: Option<String>,
+    pub country_code: Option<String>,
+    pub disabled: bool,
+}
+
+/// Normalize a `GET /product/globalWarehouseList` `data` payload.
+pub fn warehouses(data: &Value) -> Vec<CjWarehouse> {
+    let entries: Vec<&Value> = if data.as_array().is_some() {
+        list_entries(data, &[])
+    } else {
+        list_entries(data, &["list", "content", "warehouses"])
+    };
+    entries
+        .into_iter()
+        .filter_map(|entry| {
+            let name = get_str(entry, &["nameEn", "name", "areaEn"])?;
+            let disabled = matches!(entry.get("disabled"), Some(Value::Bool(true)))
+                || get_i64(entry, &["disabled"]) == Some(1);
+            Some(CjWarehouse {
+                id: get_str(entry, &["id", "warehouseId", "storageId"]),
+                name,
+                area_id: get_str(entry, &["areaId"]),
+                area_en: get_str(entry, &["areaEn"]),
+                country_code: get_str(entry, &["countryCode"]),
+                disabled,
+            })
+        })
+        .collect()
+}
+
+/// Stock in one warehouse for one variant. CJ's deprecated
+/// `storageNum` field is deliberately never read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjStockRow {
+    pub warehouse_name: Option<String>,
+    pub country_code: Option<String>,
+    pub total: i64,
+    pub cj_inventory: i64,
+    pub factory_inventory: i64,
+    pub verified: Option<bool>,
+}
+
+fn stock_row(value: &Value) -> CjStockRow {
+    let verified = match value.get("verifiedWarehouse") {
+        Some(Value::Bool(b)) => Some(*b),
+        Some(Value::Number(n)) => n.as_i64().map(|n| n != 0),
+        _ => None,
+    };
+    CjStockRow {
+        warehouse_name: get_str(
+            value,
+            &["areaEn", "warehouseName", "nameEn", "storageName", "name"],
+        ),
+        country_code: get_str(value, &["countryCode"]),
+        total: get_i64(
+            value,
+            &[
+                "totalInventory",
+                "totalInventoryNum",
+                "inventoryNum",
+                "stock",
+                "quantity",
+            ],
+        )
+        .unwrap_or(0)
+        .max(0),
+        cj_inventory: get_i64(value, &["cjInventory", "cjInventoryNum"])
+            .unwrap_or(0)
+            .max(0),
+        factory_inventory: get_i64(value, &["factoryInventory", "factoryInventoryNum"])
+            .unwrap_or(0)
+            .max(0),
+        verified,
+    }
+}
+
+/// The per-warehouse rows inside one `variantInventories[]` entry
+/// (or the entry itself when CJ reports a single aggregate row).
+fn variant_stock_rows(entry: &Value) -> Vec<CjStockRow> {
+    for key in ["inventory", "inventories", "stock"] {
+        if let Some(rows) = entry.get(key).and_then(Value::as_array) {
+            if !rows.is_empty() {
+                return rows.iter().map(stock_row).collect();
+            }
+        }
+    }
+    vec![stock_row(entry)]
+}
+
+/// Stock for one CJ variant, broken down by warehouse.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjVariantStock {
+    pub cj_variant_id: String,
+    /// Sum of the per-warehouse totals.
+    pub total: i64,
+    pub rows: Vec<CjStockRow>,
+}
+
+/// Stock for one CJ product (`GET /product/stock/getInventoryByPid`):
+/// per-variant rows plus the product-level warehouse rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CjProductStock {
+    pub cj_product_id: String,
+    /// Sum over all variants (or over the product-level rows when CJ
+    /// reports no variant breakdown).
+    pub total: i64,
+    pub variants: Vec<CjVariantStock>,
+    pub warehouse_rows: Vec<CjStockRow>,
+}
+
+/// Normalize a `GET /product/stock/getInventoryByPid` `data` payload.
+pub fn inventory_by_pid(data: &Value, cj_product_id: &str) -> CjProductStock {
+    let mut variants = Vec::new();
+    if let Some(entries) = data.get("variantInventories").and_then(Value::as_array) {
+        for entry in entries {
+            if let Some(vid) = get_str(entry, &["vid", "variantId", "id"]) {
+                let rows = variant_stock_rows(entry);
+                let total = rows.iter().map(|r| r.total).sum::<i64>().max(0);
+                variants.push(CjVariantStock {
+                    cj_variant_id: vid,
+                    total,
+                    rows,
+                });
+            }
+        }
+    }
+    let warehouse_rows: Vec<CjStockRow> = data
+        .get("inventories")
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().map(stock_row).collect())
+        .unwrap_or_default();
+    let total = if variants.is_empty() {
+        warehouse_rows.iter().map(|r| r.total).sum::<i64>()
+    } else {
+        variants.iter().map(|v| v.total).sum::<i64>()
+    };
+    CjProductStock {
+        cj_product_id: cj_product_id.to_string(),
+        total: total.max(0),
+        variants,
+        warehouse_rows,
+    }
+}
+
+/// Normalize a `GET /product/stock/queryByVid` or
+/// `GET /product/stock/queryBySku` payload: an array of per-warehouse
+/// rows for a single variant.
+pub fn variant_stock(data: &Value, cj_variant_id: &str) -> CjVariantStock {
+    let entries: Vec<&Value> = if data.as_array().is_some() {
+        list_entries(data, &[])
+    } else {
+        list_entries(data, &["list", "content", "inventories", "stockList"])
+    };
+    let rows: Vec<CjStockRow> = entries.iter().map(|entry| stock_row(entry)).collect();
+    let total = rows.iter().map(|r| r.total).sum::<i64>().max(0);
+    let cj_variant_id = if cj_variant_id.is_empty() {
+        entries
+            .first()
+            .and_then(|entry| get_str(entry, &["vid", "variantId", "id"]))
+            .unwrap_or_default()
+    } else {
+        cj_variant_id.to_string()
+    };
+    CjVariantStock {
+        cj_variant_id,
+        total,
+        rows,
+    }
 }
 
 /// Map the CJ product detail payload (plus the optional variants and
@@ -718,6 +984,157 @@ mod tests {
         assert_eq!(product.variants[0].price, 1200, "price frozen");
         assert_eq!(product.variants[0].inventory.quantity, 3);
         assert_eq!(product.variants[0].cj_cost_cents, Some(900));
+    }
+
+    const CATEGORY_FIXTURE: &str = r#"[
+        {
+            "categoryFirstName": "Women's Clothing",
+            "categoryFirstList": [
+                {
+                    "categorySecondName": "Dresses",
+                    "categorySecondList": [
+                        { "categoryId": "30101", "categoryName": "Midi Dresses" },
+                        { "categoryId": "30102", "categoryName": "Maxi Dresses" }
+                    ]
+                },
+                {
+                    "categorySecondName": "Tops",
+                    "categorySecondList": [
+                        { "categoryId": "30201", "categoryName": "Blouses" }
+                    ]
+                }
+            ]
+        },
+        {
+            "categoryFirstName": "Electronics",
+            "categoryFirstList": [
+                {
+                    "categorySecondName": "Audio",
+                    "categorySecondList": [
+                        { "categoryId": "10101", "categoryName": "Headphones" }
+                    ]
+                }
+            ]
+        }
+    ]"#;
+
+    const WAREHOUSE_FIXTURE: &str = r#"[
+        {
+            "id": "wh-cn-1",
+            "areaId": "1",
+            "areaEn": "China Warehouse",
+            "countryCode": "CN",
+            "nameEn": "Shenzhen",
+            "disabled": false
+        },
+        {
+            "id": "wh-us-1",
+            "areaId": "2",
+            "areaEn": "US Warehouse",
+            "countryCode": "US",
+            "nameEn": "New Jersey",
+            "disabled": true
+        },
+        { "areaEn": "No nameEn value, skipped via name fallback" }
+    ]"#;
+
+    const INVENTORY_BY_PID_FIXTURE: &str = r#"{
+        "inventories": [
+            { "areaEn": "China Warehouse", "countryCode": "CN", "totalInventory": 1600, "cjInventory": 1200, "factoryInventory": 400, "verifiedWarehouse": true },
+            { "areaEn": "US Warehouse", "countryCode": "US", "totalInventory": 60, "cjInventory": 60, "factoryInventory": 0, "verifiedWarehouse": false }
+        ],
+        "variantInventories": [
+            {
+                "vid": "VID-WHT",
+                "inventory": [
+                    { "areaEn": "China Warehouse", "countryCode": "CN", "totalInventory": 800, "cjInventory": 600, "factoryInventory": 200, "verifiedWarehouse": true, "storageNum": 9999 },
+                    { "areaEn": "US Warehouse", "countryCode": "US", "totalInventory": 50, "cjInventory": 50, "factoryInventory": 0 }
+                ]
+            },
+            {
+                "vid": "VID-PNK",
+                "inventory": [
+                    { "areaEn": "China Warehouse", "countryCode": "CN", "totalInventory": 800, "cjInventory": 600, "factoryInventory": 200 },
+                    { "areaEn": "US Warehouse", "countryCode": "US", "totalInventory": 10, "cjInventory": 10, "factoryInventory": 0 }
+                ]
+            }
+        ]
+    }"#;
+
+    const STOCK_BY_VID_FIXTURE: &str = r#"[
+        { "vid": "VID-WHT", "areaEn": "China Warehouse", "countryCode": "CN", "totalInventoryNum": 812, "cjInventoryNum": 700, "factoryInventoryNum": 112, "storageNum": 4242 },
+        { "vid": "VID-WHT", "areaEn": "US Warehouse", "countryCode": "US", "totalInventoryNum": 40, "cjInventoryNum": 40, "factoryInventoryNum": 0 }
+    ]"#;
+
+    #[test]
+    fn category_fixture_normalizes_the_three_level_tree() {
+        let data: Value = serde_json::from_str(CATEGORY_FIXTURE).unwrap();
+        let tree = category_tree(&data);
+        assert_eq!(tree.len(), 2);
+        let clothing = &tree[0];
+        assert_eq!(clothing.name, "Women's Clothing");
+        assert_eq!(clothing.children.len(), 2);
+        let dresses = &clothing.children[0];
+        assert_eq!(dresses.name, "Dresses");
+        assert_eq!(dresses.children.len(), 2);
+        assert_eq!(dresses.children[0].name, "Midi Dresses");
+        assert_eq!(dresses.children[0].id.as_deref(), Some("30101"));
+        assert!(dresses.children[0].children.is_empty());
+        assert_eq!(tree[1].children[0].children[0].id.as_deref(), Some("10101"));
+    }
+
+    #[test]
+    fn warehouse_fixture_parses_names_countries_and_disabled() {
+        let data: Value = serde_json::from_str(WAREHOUSE_FIXTURE).unwrap();
+        let list = warehouses(&data);
+        assert_eq!(list.len(), 3, "every row with a usable name is kept");
+        assert_eq!(list[0].name, "Shenzhen");
+        assert_eq!(list[0].area_en.as_deref(), Some("China Warehouse"));
+        assert_eq!(list[0].country_code.as_deref(), Some("CN"));
+        assert!(!list[0].disabled);
+        assert!(list[1].disabled);
+        // The third row falls back to areaEn for its name.
+        assert_eq!(list[2].name, "No nameEn value, skipped via name fallback");
+    }
+
+    #[test]
+    fn inventory_by_pid_sums_variant_totals_across_warehouses() {
+        let data: Value = serde_json::from_str(INVENTORY_BY_PID_FIXTURE).unwrap();
+        let stock = inventory_by_pid(&data, "PID-1");
+        assert_eq!(stock.cj_product_id, "PID-1");
+        assert_eq!(stock.variants.len(), 2);
+        assert_eq!(stock.variants[0].cj_variant_id, "VID-WHT");
+        assert_eq!(
+            stock.variants[0].total, 850,
+            "800 CN + 50 US; the deprecated storageNum is ignored"
+        );
+        assert_eq!(stock.variants[0].rows[0].cj_inventory, 600);
+        assert_eq!(stock.variants[0].rows[0].factory_inventory, 200);
+        assert_eq!(stock.variants[0].rows[0].verified, Some(true));
+        assert_eq!(stock.variants[1].total, 810);
+        assert_eq!(stock.total, 850 + 810);
+        assert_eq!(stock.warehouse_rows.len(), 2);
+        assert_eq!(stock.warehouse_rows[0].total, 1600);
+
+        // The same payload drives sync's stock map identically.
+        let (by_variant, _) = stock_by_variant(&data);
+        assert_eq!(by_variant.get("VID-WHT"), Some(&850));
+        assert_eq!(by_variant.get("VID-PNK"), Some(&810));
+    }
+
+    #[test]
+    fn stock_by_vid_fixture_parses_per_warehouse_rows() {
+        let data: Value = serde_json::from_str(STOCK_BY_VID_FIXTURE).unwrap();
+        let stock = variant_stock(&data, "VID-WHT");
+        assert_eq!(stock.cj_variant_id, "VID-WHT");
+        assert_eq!(stock.rows.len(), 2);
+        assert_eq!(
+            stock.total, 852,
+            "totalInventoryNum wins; storageNum (4242) is deprecated and ignored"
+        );
+        assert_eq!(stock.rows[0].cj_inventory, 700);
+        assert_eq!(stock.rows[0].factory_inventory, 112);
+        assert_eq!(stock.rows[1].warehouse_name.as_deref(), Some("US Warehouse"));
     }
 
     #[test]

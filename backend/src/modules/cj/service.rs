@@ -22,8 +22,10 @@ use super::{
     client::{not_configured_error, CjClient},
     credentials::CjCredentialStore,
     dto::{
-        CjProductPreview, CjSearchItemResponse, CjSettingsResponse, ImportRequest,
-        SyncAllResponse, SyncItemResult, UpdateCjSettingsRequest,
+        CjCategoryNodeResponse, CjProductPreview, CjProductStockResponse,
+        CjSearchItemResponse, CjSettingsResponse, CjVariantStockResponse,
+        CjWarehouseResponse, ImportRequest, SyncAllResponse, SyncItemResult,
+        UpdateCjSettingsRequest,
     },
     mapping,
 };
@@ -196,15 +198,113 @@ impl<'a, C: CjClient> CjService<'a, C> {
         query: &str,
         page: u32,
         size: u32,
+        category_id: Option<&str>,
     ) -> AppResult<Vec<CjSearchItemResponse>> {
         self.ensure_configured().await?;
-        let items = self.client.search(query, page, size).await?;
+        let items = self.client.search(query, page, size, category_id).await?;
         let mut responses = Vec::with_capacity(items.len());
         for item in &items {
             let imported = self.imported_id(&item.cj_product_id).await?;
             responses.push(CjSearchItemResponse::new(item, imported));
         }
         Ok(responses)
+    }
+
+    /// CJ's category tree for the import page's category picker.
+    /// The client caches it process-wide (categories change rarely
+    /// and every CJ call costs points).
+    pub async fn categories(&self) -> AppResult<Vec<CjCategoryNodeResponse>> {
+        self.ensure_configured().await?;
+        let tree = self.client.categories().await?;
+        Ok(tree.iter().map(CjCategoryNodeResponse::from).collect())
+    }
+
+    /// CJ's warehouse list (cached by the client, like categories).
+    pub async fn warehouses(&self) -> AppResult<Vec<CjWarehouseResponse>> {
+        self.ensure_configured().await?;
+        let list = self.client.warehouses().await?;
+        Ok(list.iter().map(CjWarehouseResponse::from).collect())
+    }
+
+    /// Live CJ stock for one imported product: one
+    /// getInventoryByPid call, displayed per variant and warehouse.
+    /// Local variant names/SKUs label the rows; a variant CJ reports
+    /// that the local product does not carry is appended unlabeled
+    /// rather than dropped.
+    pub async fn product_stock(
+        &self,
+        id_raw: &str,
+    ) -> AppResult<CjProductStockResponse> {
+        self.ensure_configured().await?;
+        let id = ObjectId::parse_str(id_raw)
+            .map_err(|_| AppError::Validation("id is not a valid id".into()))?;
+        let product = self
+            .repo
+            .find_by_id(id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("product not found".to_string()))?;
+        let cj_product_id = product.cj_product_id.clone().ok_or_else(|| {
+            AppError::Validation("product was not imported from CJ".into())
+        })?;
+        let stock = self.client.inventory_by_pid(&cj_product_id).await?;
+
+        let mut variants: Vec<CjVariantStockResponse> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
+        for variant in &product.variants {
+            let Some(cj_variant_id) = variant.cj_variant_id.as_deref() else {
+                continue;
+            };
+            seen.insert(cj_variant_id);
+            match stock
+                .variants
+                .iter()
+                .find(|v| v.cj_variant_id == cj_variant_id)
+            {
+                Some(variant_stock) => variants.push(CjVariantStockResponse::new(
+                    variant_stock,
+                    variant.sku.clone(),
+                    variant.name.clone(),
+                )),
+                None => variants.push(CjVariantStockResponse {
+                    cj_variant_id: cj_variant_id.to_string(),
+                    sku: variant.sku.clone(),
+                    name: variant.name.clone(),
+                    total: 0,
+                    warehouses: Vec::new(),
+                }),
+            }
+        }
+        for variant_stock in &stock.variants {
+            if !seen.contains(variant_stock.cj_variant_id.as_str()) {
+                variants.push(CjVariantStockResponse::new(
+                    variant_stock,
+                    String::new(),
+                    String::new(),
+                ));
+            }
+        }
+        // Products without variants show the product-level rows as a
+        // single pseudo-variant row set under the product itself.
+        if variants.is_empty() && !stock.warehouse_rows.is_empty() {
+            variants.push(CjVariantStockResponse {
+                cj_variant_id: String::new(),
+                sku: product.sku.clone(),
+                name: product.name.clone(),
+                total: stock.total,
+                warehouses: stock
+                    .warehouse_rows
+                    .iter()
+                    .map(super::dto::CjStockRowResponse::from)
+                    .collect(),
+            });
+        }
+        Ok(CjProductStockResponse {
+            product_id: id.to_hex(),
+            cj_product_id,
+            name: product.name.clone(),
+            total: stock.total,
+            variants,
+        })
     }
 
     pub async fn preview(&self, cj_product_id: &str) -> AppResult<CjProductPreview> {
@@ -352,7 +452,10 @@ mod tests {
         modules::cj::{
             client::{CjClient, CjTokenPair},
             credentials::{CjCipher, CjCredentialStore, CJ_SETTINGS_KEY},
-            mapping::{CjProductDetail, CjSearchItem},
+            mapping::{
+                CjCategoryNode, CjProductDetail, CjProductStock, CjSearchItem,
+                CjVariantStock, CjWarehouse,
+            },
         },
     };
     use std::{
@@ -438,6 +541,7 @@ mod tests {
             _query: &str,
             _page: u32,
             _size: u32,
+            _category_id: Option<&str>,
         ) -> impl Future<Output = AppResult<Vec<CjSearchItem>>> + Send {
             async move {
                 Ok(vec![CjSearchItem {
@@ -448,6 +552,60 @@ mod tests {
                     cost_cents: 620,
                     stock: 1500,
                 }])
+            }
+        }
+
+        fn categories(
+            &self,
+        ) -> impl Future<Output = AppResult<Vec<CjCategoryNode>>> + Send {
+            async move { Ok(Vec::new()) }
+        }
+
+        fn warehouses(
+            &self,
+        ) -> impl Future<Output = AppResult<Vec<CjWarehouse>>> + Send {
+            async move { Ok(Vec::new()) }
+        }
+
+        fn inventory_by_pid(
+            &self,
+            cj_product_id: &str,
+        ) -> impl Future<Output = AppResult<CjProductStock>> + Send {
+            let pid = cj_product_id.to_string();
+            async move {
+                Ok(CjProductStock {
+                    cj_product_id: pid,
+                    total: 0,
+                    variants: Vec::new(),
+                    warehouse_rows: Vec::new(),
+                })
+            }
+        }
+
+        fn stock_by_vid(
+            &self,
+            cj_variant_id: &str,
+        ) -> impl Future<Output = AppResult<CjVariantStock>> + Send {
+            let vid = cj_variant_id.to_string();
+            async move {
+                Ok(CjVariantStock {
+                    cj_variant_id: vid,
+                    total: 0,
+                    rows: Vec::new(),
+                })
+            }
+        }
+
+        fn stock_by_sku(
+            &self,
+            _sku: &str,
+        ) -> impl Future<Output = AppResult<CjVariantStock>> + Send {
+            async move {
+                Ok(CjVariantStock {
+                    cj_variant_id: String::new(),
+                    total: 0,
+                    rows: Vec::new(),
+                })
             }
         }
 
@@ -527,7 +685,7 @@ mod tests {
         let status = settings.status().await.unwrap();
         assert!(!status.configured);
         assert!(status.masked.is_none());
-        let err = service.search("hat", 1, 20).await.unwrap_err();
+        let err = service.search("hat", 1, 20, None).await.unwrap_err();
         assert!(matches!(err, AppError::CjNotConfigured(_)));
 
         // PUT a key: status is masked, the full key appears nowhere
@@ -548,7 +706,7 @@ mod tests {
             !serialized.contains("cj-secret-key"),
             "settings response must never contain the full key: {serialized}"
         );
-        let results = service.search("hat", 1, 20).await.unwrap();
+        let results = service.search("hat", 1, 20, None).await.unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].sell_price_cents, 930);
 
@@ -613,7 +771,7 @@ mod tests {
             "removal also ends the CJ session"
         );
         assert!(fx.store.load().await.unwrap().is_none());
-        let err = service.search("hat", 1, 20).await.unwrap_err();
+        let err = service.search("hat", 1, 20, None).await.unwrap_err();
         assert!(matches!(err, AppError::CjNotConfigured(_)));
     }
 
@@ -736,7 +894,7 @@ mod tests {
         assert_eq!(created.variants[0].inventory.quantity, 800);
 
         // The imported state is visible in search results.
-        let results = service.search("hat", 1, 20).await.unwrap();
+        let results = service.search("hat", 1, 20, None).await.unwrap();
         assert_eq!(
             results[0].imported_product_id.as_deref(),
             Some(created.id.as_str())

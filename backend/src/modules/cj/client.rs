@@ -39,7 +39,10 @@ use crate::common::errors::{AppError, AppResult};
 
 use super::{
     credentials::CjCredentialStore,
-    mapping::{self, CjProductDetail, CjSearchItem},
+    mapping::{
+        self, CjCategoryNode, CjProductDetail, CjProductStock, CjSearchItem,
+        CjVariantStock, CjWarehouse,
+    },
 };
 
 pub const CJ_API_BASE: &str = "https://developers.cjdropshipping.com/api2.0/v1";
@@ -83,12 +86,15 @@ pub trait CjClient: Send + Sync {
         access_token: &str,
     ) -> impl Future<Output = AppResult<()>> + Send;
 
-    /// Keyword search over CJ's catalog (GET /product/listV2).
+    /// Keyword search over CJ's catalog (GET /product/listV2),
+    /// optionally restricted to one CJ category id (listV2's
+    /// `categoryId` parameter).
     fn search(
         &self,
         query: &str,
         page: u32,
         size: u32,
+        category_id: Option<&str>,
     ) -> impl Future<Output = AppResult<Vec<CjSearchItem>>> + Send;
 
     /// Full normalized product detail: description, images, variants
@@ -98,6 +104,37 @@ pub trait CjClient: Send + Sync {
         &self,
         cj_product_id: &str,
     ) -> impl Future<Output = AppResult<CjProductDetail>> + Send;
+
+    /// CJ's 3-level category tree (GET /product/getCategory).
+    fn categories(
+        &self,
+    ) -> impl Future<Output = AppResult<Vec<CjCategoryNode>>> + Send;
+
+    /// CJ's warehouse list (GET /product/globalWarehouseList).
+    fn warehouses(
+        &self,
+    ) -> impl Future<Output = AppResult<Vec<CjWarehouse>>> + Send;
+
+    /// Per-variant, per-warehouse stock for one CJ product in a
+    /// single call (GET /product/stock/getInventoryByPid).
+    fn inventory_by_pid(
+        &self,
+        cj_product_id: &str,
+    ) -> impl Future<Output = AppResult<CjProductStock>> + Send;
+
+    /// Per-warehouse stock for one CJ variant
+    /// (GET /product/stock/queryByVid).
+    fn stock_by_vid(
+        &self,
+        cj_variant_id: &str,
+    ) -> impl Future<Output = AppResult<CjVariantStock>> + Send;
+
+    /// Per-warehouse stock for one CJ variant, looked up by SKU
+    /// (GET /product/stock/queryBySku).
+    fn stock_by_sku(
+        &self,
+        sku: &str,
+    ) -> impl Future<Output = AppResult<CjVariantStock>> + Send;
 }
 
 pub fn not_configured_error() -> AppError {
@@ -112,6 +149,10 @@ pub struct CjHttpClient {
     http: reqwest::Client,
     store: CjCredentialStore,
     throttle: Arc<Mutex<Option<Instant>>>,
+    /// Process-lifetime caches: CJ categories and warehouses change
+    /// rarely, and every CJ call costs API points — fetch each once.
+    categories_cache: Arc<Mutex<Option<Vec<CjCategoryNode>>>>,
+    warehouses_cache: Arc<Mutex<Option<Vec<CjWarehouse>>>>,
 }
 
 impl CjHttpClient {
@@ -120,6 +161,8 @@ impl CjHttpClient {
             http: reqwest::Client::new(),
             store,
             throttle: Arc::new(Mutex::new(None)),
+            categories_cache: Arc::new(Mutex::new(None)),
+            warehouses_cache: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -393,17 +436,17 @@ impl CjClient for CjHttpClient {
         query: &str,
         page: u32,
         size: u32,
+        category_id: Option<&str>,
     ) -> AppResult<Vec<CjSearchItem>> {
-        let data = self
-            .get_data(
-                "/product/listV2",
-                &[
-                    ("keyWord", query.to_string()),
-                    ("page", page.to_string()),
-                    ("size", size.to_string()),
-                ],
-            )
-            .await?;
+        let mut params = vec![
+            ("keyWord", query.to_string()),
+            ("page", page.to_string()),
+            ("size", size.to_string()),
+        ];
+        if let Some(category_id) = category_id.filter(|c| !c.trim().is_empty()) {
+            params.push(("categoryId", category_id.trim().to_string()));
+        }
+        let data = self.get_data("/product/listV2", &params).await?;
         Ok(mapping::search_items(&data))
     }
 
@@ -413,7 +456,9 @@ impl CjClient for CjHttpClient {
             .await?;
         // Variants and stock are best-effort enrichments: a product
         // without variants (or a stock endpoint hiccup) must not fail
-        // the whole preview/import.
+        // the whole preview/import. Stock comes from the dedicated
+        // inventory endpoint — ONE getInventoryByPid call per product
+        // gives exact per-variant totals summed across warehouses.
         let variants = self
             .get_data(
                 "/product/variant/query",
@@ -423,12 +468,62 @@ impl CjClient for CjHttpClient {
             .ok();
         let stock = self
             .get_data(
-                "/product/stock/queryByPid",
+                "/product/stock/getInventoryByPid",
                 &[("pid", cj_product_id.to_string())],
             )
             .await
             .ok();
         mapping::product_detail(&detail, variants.as_ref(), stock.as_ref())
+    }
+
+    async fn categories(&self) -> AppResult<Vec<CjCategoryNode>> {
+        if let Some(cached) = self.categories_cache.lock().await.clone() {
+            return Ok(cached);
+        }
+        let data = self.get_data("/product/getCategory", &[]).await?;
+        let tree = mapping::category_tree(&data);
+        *self.categories_cache.lock().await = Some(tree.clone());
+        Ok(tree)
+    }
+
+    async fn warehouses(&self) -> AppResult<Vec<CjWarehouse>> {
+        if let Some(cached) = self.warehouses_cache.lock().await.clone() {
+            return Ok(cached);
+        }
+        let data = self.get_data("/product/globalWarehouseList", &[]).await?;
+        let list = mapping::warehouses(&data);
+        *self.warehouses_cache.lock().await = Some(list.clone());
+        Ok(list)
+    }
+
+    async fn inventory_by_pid(&self, cj_product_id: &str) -> AppResult<CjProductStock> {
+        let data = self
+            .get_data(
+                "/product/stock/getInventoryByPid",
+                &[("pid", cj_product_id.to_string())],
+            )
+            .await?;
+        Ok(mapping::inventory_by_pid(&data, cj_product_id))
+    }
+
+    async fn stock_by_vid(&self, cj_variant_id: &str) -> AppResult<CjVariantStock> {
+        let data = self
+            .get_data(
+                "/product/stock/queryByVid",
+                &[("vid", cj_variant_id.to_string())],
+            )
+            .await?;
+        Ok(mapping::variant_stock(&data, cj_variant_id))
+    }
+
+    async fn stock_by_sku(&self, sku: &str) -> AppResult<CjVariantStock> {
+        let data = self
+            .get_data(
+                "/product/stock/queryBySku",
+                &[("sku", sku.to_string())],
+            )
+            .await?;
+        Ok(mapping::variant_stock(&data, ""))
     }
 }
 

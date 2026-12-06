@@ -12,11 +12,105 @@ import { adminErrorMessage } from "@/features/admin/components/admin-error";
 import { formatUsd } from "@/lib/utils";
 import { categoryService } from "@/services/category.service";
 import { cjService } from "@/services/cj.service";
-import type { CjSearchItem } from "@/types/cj";
+import type { CjCategoryNode, CjSearchItem } from "@/types/cj";
 
 const inputClass =
   "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 const sectionClass = "rounded-xl border border-border bg-card px-5 py-5";
+
+/** Flatten the CJ category tree into indented select options.
+ * Nodes without an id (some upper levels) render as disabled
+ * group labels — only id-bearing nodes can filter a search. */
+function flattenCategories(
+  nodes: CjCategoryNode[],
+  depth = 0,
+): { id: string | null; label: string }[] {
+  return nodes.flatMap((node) => [
+    { id: node.id, label: `${"— ".repeat(depth)}${node.name}` },
+    ...flattenCategories(node.children, depth + 1),
+  ]);
+}
+
+/**
+ * Live CJ stock for one imported product: per variant, per
+ * warehouse (total / CJ-held / factory-held). One backend call per
+ * open; the refresh button re-fetches on demand.
+ */
+function CjStockPanel({ productId }: { productId: string }) {
+  const stock = useQuery({
+    queryKey: ["admin", "cj", "stock", productId],
+    queryFn: () => cjService.productStock(productId),
+  });
+  if (stock.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading CJ stock…</p>;
+  }
+  if (stock.isError) {
+    return (
+      <p className="text-sm text-destructive">
+        {adminErrorMessage(stock.error)}
+      </p>
+    );
+  }
+  const data = stock.data;
+  if (!data) return null;
+  return (
+    <div className="flex flex-col gap-3 border-t border-border pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-medium">
+          CJ stock — {data.total} total
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => stock.refetch()}
+          disabled={stock.isFetching}
+        >
+          <RefreshCw className="size-3.5" />
+          {stock.isFetching ? "Refreshing…" : "Refresh"}
+        </Button>
+      </div>
+      {data.variants.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          CJ reports no stock rows for this product.
+        </p>
+      ) : (
+        data.variants.map((variant) => (
+          <div key={variant.cj_variant_id || variant.sku} className="text-sm">
+            <p className="font-medium">
+              {variant.name || variant.sku || variant.cj_variant_id}
+              {variant.name && variant.sku ? (
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  · {variant.sku}
+                </span>
+              ) : null}
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                — {variant.total} in stock
+              </span>
+            </p>
+            {variant.warehouses.length > 0 ? (
+              <ul className="pt-1 pl-4 text-muted-foreground">
+                {variant.warehouses.map((row, index) => (
+                  <li key={index}>
+                    {row.warehouse_name ?? row.country_code ?? "Warehouse"}:{" "}
+                    {row.total} (CJ {row.cj_inventory} · factory{" "}
+                    {row.factory_inventory})
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="pl-4 text-muted-foreground">
+                No warehouse stock reported.
+              </p>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
 
 /**
  * CJ Dropshipping import (admin). The CJ API key is managed on this
@@ -32,8 +126,11 @@ export default function AdminCjImportPage() {
   const [keyword, setKeyword] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [cjCategoryId, setCjCategoryId] = useState("");
+  const [submittedCjCategory, setSubmittedCjCategory] = useState("");
   const [importingId, setImportingId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [stockOpenId, setStockOpenId] = useState<string | null>(null);
 
   const settings = useQuery({
     queryKey: ["admin", "cj", "settings"],
@@ -46,10 +143,28 @@ export default function AdminCjImportPage() {
     queryFn: () => categoryService.adminList(),
   });
 
+  const cjCategories = useQuery({
+    queryKey: ["admin", "cj", "categories"],
+    queryFn: () => cjService.categories(),
+    enabled: configured,
+  });
+
+  const cjWarehouses = useQuery({
+    queryKey: ["admin", "cj", "warehouses"],
+    queryFn: () => cjService.warehouses(),
+    enabled: configured,
+  });
+
   const results = useQuery({
-    queryKey: ["admin", "cj", "search", submittedQuery],
-    queryFn: () => cjService.search({ q: submittedQuery || undefined, size: 20 }),
-    enabled: configured && submittedQuery.length > 0,
+    queryKey: ["admin", "cj", "search", submittedQuery, submittedCjCategory],
+    queryFn: () =>
+      cjService.search({
+        q: submittedQuery || undefined,
+        size: 20,
+        category_id: submittedCjCategory || undefined,
+      }),
+    enabled:
+      configured && (submittedQuery.length > 0 || submittedCjCategory !== ""),
   });
 
   async function onSaveKey() {
@@ -99,7 +214,7 @@ export default function AdminCjImportPage() {
       });
       toast.success(`Imported “${item.name}” as a draft`);
       queryClient.setQueryData<CjSearchItem[]>(
-        ["admin", "cj", "search", submittedQuery],
+        ["admin", "cj", "search", submittedQuery, submittedCjCategory],
         (old) =>
           old?.map((row) =>
             row.cj_product_id === item.cj_product_id
@@ -192,6 +307,19 @@ export default function AdminCjImportPage() {
                 {removingKey ? "Removing…" : "Remove"}
               </Button>
             </div>
+            {(cjWarehouses.data ?? []).length > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  Ships from:{" "}
+                </span>
+                {(cjWarehouses.data ?? [])
+                  .map(
+                    (warehouse) =>
+                      `${warehouse.name}${warehouse.country_code ? ` (${warehouse.country_code})` : ""}${warehouse.disabled ? " — unavailable" : ""}`,
+                  )
+                  .join(" · ")}
+              </p>
+            ) : null}
           </div>
         ) : (
           <div className="flex flex-col gap-3 pt-3">
@@ -224,6 +352,7 @@ export default function AdminCjImportPage() {
           onSubmit={(e) => {
             e.preventDefault();
             setSubmittedQuery(keyword.trim());
+            setSubmittedCjCategory(cjCategoryId);
           }}
         >
           <div className="min-w-52 flex-1">
@@ -240,6 +369,26 @@ export default function AdminCjImportPage() {
               className={inputClass}
             />
           </div>
+          <select
+            aria-label="CJ category filter"
+            value={cjCategoryId}
+            onChange={(e) => setCjCategoryId(e.target.value)}
+            disabled={!configured}
+            className="h-10 max-w-56 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="">All CJ categories</option>
+            {flattenCategories(cjCategories.data ?? []).map((option, index) =>
+              option.id ? (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ) : (
+                <option key={`group-${index}`} value="" disabled>
+                  {option.label}
+                </option>
+              ),
+            )}
+          </select>
           <select
             aria-label="Import category"
             value={categoryId}
@@ -271,10 +420,15 @@ export default function AdminCjImportPage() {
           <p className="text-sm text-destructive">
             {adminErrorMessage(results.error)}
           </p>
-        ) : submittedQuery && (results.data ?? []).length === 0 ? (
+        ) : (submittedQuery || submittedCjCategory) &&
+          (results.data ?? []).length === 0 ? (
           <EmptyState
             title="No CJ products found"
-            description={`Nothing matched “${submittedQuery}”. Try a broader keyword.`}
+            description={
+              submittedQuery
+                ? `Nothing matched “${submittedQuery}”. Try a broader keyword.`
+                : "Nothing in this CJ category matched. Try another category."
+            }
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -317,17 +471,37 @@ export default function AdminCjImportPage() {
                   </div>
                 </dl>
                 {item.imported_product_id ? (
-                  <p className="text-sm">
-                    <span className="mr-2 inline-flex rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
-                      Imported
-                    </span>
-                    <Link
-                      href={`/admin/products/${item.imported_product_id}`}
-                      className="text-sm font-medium underline underline-offset-4"
-                    >
-                      Open draft
-                    </Link>
-                  </p>
+                  <>
+                    <p className="text-sm">
+                      <span className="mr-2 inline-flex rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                        Imported
+                      </span>
+                      <Link
+                        href={`/admin/products/${item.imported_product_id}`}
+                        className="text-sm font-medium underline underline-offset-4"
+                      >
+                        Open draft
+                      </Link>
+                      <button
+                        type="button"
+                        className="ml-3 text-sm font-medium underline underline-offset-4"
+                        onClick={() =>
+                          setStockOpenId(
+                            stockOpenId === item.imported_product_id
+                              ? null
+                              : item.imported_product_id,
+                          )
+                        }
+                      >
+                        {stockOpenId === item.imported_product_id
+                          ? "Hide CJ stock"
+                          : "CJ stock"}
+                      </button>
+                    </p>
+                    {stockOpenId === item.imported_product_id ? (
+                      <CjStockPanel productId={item.imported_product_id} />
+                    ) : null}
+                  </>
                 ) : (
                   <Button
                     type="button"

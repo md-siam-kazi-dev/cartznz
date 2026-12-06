@@ -11,7 +11,14 @@
  */
 import { backend, runAction } from "@/server/backend";
 import type { Product } from "@/types/product";
-import type { CjSearchItem, CjSettings, CjSyncAllResult } from "@/types/cj";
+import type {
+  CjCategoryNode,
+  CjProductStock,
+  CjSearchItem,
+  CjSettings,
+  CjSyncAllResult,
+  CjWarehouse,
+} from "@/types/cj";
 
 export async function getCjSettingsAction() {
   return runAction(() => backend.get<CjSettings>("/admin/cj/settings"));
@@ -31,14 +38,32 @@ export async function cjSearchAction(params: {
   q?: string;
   page?: number;
   size?: number;
+  category_id?: string;
 }) {
   const query = new URLSearchParams();
   if (params.q) query.set("q", params.q);
   if (params.page) query.set("page", String(params.page));
   if (params.size) query.set("size", String(params.size));
+  if (params.category_id) query.set("category_id", params.category_id);
   const qs = query.toString();
   return runAction(() =>
     backend.get<CjSearchItem[]>(`/admin/cj/search${qs ? `?${qs}` : ""}`),
+  );
+}
+
+export async function getCjCategoriesAction() {
+  return runAction(() =>
+    backend.get<CjCategoryNode[]>("/admin/cj/categories"),
+  );
+}
+
+export async function getCjWarehousesAction() {
+  return runAction(() => backend.get<CjWarehouse[]>("/admin/cj/warehouses"));
+}
+
+export async function getCjProductStockAction(productId: string) {
+  return runAction(() =>
+    backend.get<CjProductStock>(`/admin/cj/products/${productId}/stock`),
   );
 }
 

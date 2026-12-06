@@ -3,7 +3,10 @@ import {
   cjSearchAction,
   cjSyncAllAction,
   deleteCjSettingsAction,
+  getCjCategoriesAction,
+  getCjProductStockAction,
   getCjSettingsAction,
+  getCjWarehousesAction,
   updateCjSettingsAction,
 } from "@/actions/cj";
 import { unwrap } from "@/lib/api-error";
@@ -17,8 +20,16 @@ export const cjService = {
   updateSettings: async (apiKey: string) =>
     unwrap(await updateCjSettingsAction(apiKey)),
   deleteSettings: async () => unwrap(await deleteCjSettingsAction()),
-  search: async (params: { q?: string; page?: number; size?: number }) =>
-    unwrap(await cjSearchAction(params)),
+  search: async (params: {
+    q?: string;
+    page?: number;
+    size?: number;
+    category_id?: string;
+  }) => unwrap(await cjSearchAction(params)),
+  categories: async () => unwrap(await getCjCategoriesAction()),
+  warehouses: async () => unwrap(await getCjWarehousesAction()),
+  productStock: async (productId: string) =>
+    unwrap(await getCjProductStockAction(productId)),
   import: async (input: { cj_product_id: string; category_id: string }) =>
     unwrap(await cjImportAction(input)),
   syncAll: async () => unwrap(await cjSyncAllAction()),

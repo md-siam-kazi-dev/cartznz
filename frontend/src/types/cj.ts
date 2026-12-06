@@ -23,6 +23,50 @@ export interface CjSearchItem {
   imported_product_id: string | null;
 }
 
+/** One node of CJ's 3-level category tree. Ids may be null on the
+ * upper levels; only nodes with an id can filter a search. */
+export interface CjCategoryNode {
+  id: string | null;
+  name: string;
+  children: CjCategoryNode[];
+}
+
+export interface CjWarehouse {
+  id: string | null;
+  name: string;
+  area_en: string | null;
+  country_code: string | null;
+  disabled: boolean;
+}
+
+/** Stock of one variant in one CJ warehouse. */
+export interface CjStockRow {
+  warehouse_name: string | null;
+  country_code: string | null;
+  total: number;
+  cj_inventory: number;
+  factory_inventory: number;
+  verified: boolean | null;
+}
+
+export interface CjVariantStock {
+  cj_variant_id: string;
+  sku: string;
+  name: string;
+  /** Total across all warehouses. */
+  total: number;
+  warehouses: CjStockRow[];
+}
+
+/** Live CJ stock for one imported product (one backend call). */
+export interface CjProductStock {
+  product_id: string;
+  cj_product_id: string;
+  name: string;
+  total: number;
+  variants: CjVariantStock[];
+}
+
 export interface CjSyncItemResult {
   product_id: string;
   name: string;

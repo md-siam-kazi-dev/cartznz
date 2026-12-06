@@ -21,8 +21,10 @@ use crate::{
 
 use super::{
     dto::{
-        CjProductPreview, CjSearchItemResponse, CjSearchQuery, CjSettingsResponse,
-        ImportRequest, SyncAllResponse, UpdateCjSettingsRequest,
+        CjCategoryNodeResponse, CjProductPreview, CjProductStockResponse,
+        CjSearchItemResponse, CjSearchQuery, CjSettingsResponse,
+        CjWarehouseResponse, ImportRequest, SyncAllResponse,
+        UpdateCjSettingsRequest,
     },
     service::{CjService, CjSettingsService},
 };
@@ -82,9 +84,39 @@ async fn search(
     Query(query): Query<CjSearchQuery>,
 ) -> OkJson<Vec<CjSearchItemResponse>> {
     let items = catalog_service(&state)
-        .search(&query.keyword(), query.page(), query.size())
+        .search(
+            &query.keyword(),
+            query.page(),
+            query.size(),
+            query.category_id().as_deref(),
+        )
         .await?;
     Ok(responses::ok("CJ products retrieved", items))
+}
+
+async fn categories(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> OkJson<Vec<CjCategoryNodeResponse>> {
+    let tree = catalog_service(&state).categories().await?;
+    Ok(responses::ok("CJ categories retrieved", tree))
+}
+
+async fn warehouses(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> OkJson<Vec<CjWarehouseResponse>> {
+    let list = catalog_service(&state).warehouses().await?;
+    Ok(responses::ok("CJ warehouses retrieved", list))
+}
+
+async fn product_stock(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> OkJson<CjProductStockResponse> {
+    let stock = catalog_service(&state).product_stock(&id).await?;
+    Ok(responses::ok("CJ product stock retrieved", stock))
 }
 
 async fn preview(
@@ -129,8 +161,11 @@ pub fn router() -> Router<AppState> {
             get(get_settings).put(update_settings).delete(delete_settings),
         )
         .route("/admin/cj/search", get(search))
+        .route("/admin/cj/categories", get(categories))
+        .route("/admin/cj/warehouses", get(warehouses))
         .route("/admin/cj/products/{cj_pid}", get(preview))
         .route("/admin/cj/import", post(import))
+        .route("/admin/cj/products/{id}/stock", get(product_stock))
         .route("/admin/cj/products/{id}/sync", post(sync_one))
         .route("/admin/cj/sync-all", post(sync_all))
 }

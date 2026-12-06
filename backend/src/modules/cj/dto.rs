@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::mapping::{sell_price_cents, CjProductDetail, CjSearchItem};
+use super::mapping::{
+    sell_price_cents, CjCategoryNode, CjProductDetail, CjSearchItem, CjStockRow,
+    CjVariantStock, CjWarehouse,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct CjSearchQuery {
@@ -17,6 +20,9 @@ pub struct CjSearchQuery {
     pub page: Option<u32>,
     #[serde(default)]
     pub size: Option<u32>,
+    /// Optional CJ category id filter (listV2's `categoryId`).
+    #[serde(default)]
+    pub category_id: Option<String>,
 }
 
 impl CjSearchQuery {
@@ -30,6 +36,12 @@ impl CjSearchQuery {
     }
     pub fn keyword(&self) -> String {
         self.q.clone().unwrap_or_default().trim().to_string()
+    }
+    pub fn category_id(&self) -> Option<String> {
+        self.category_id
+            .clone()
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty())
     }
 }
 
@@ -135,6 +147,104 @@ pub struct CjSettingsResponse {
 #[derive(Debug, Deserialize)]
 pub struct UpdateCjSettingsRequest {
     pub api_key: String,
+}
+
+/// One node of CJ's category tree, as served to the admin UI.
+#[derive(Debug, Serialize)]
+pub struct CjCategoryNodeResponse {
+    pub id: Option<String>,
+    pub name: String,
+    pub children: Vec<CjCategoryNodeResponse>,
+}
+
+impl From<&CjCategoryNode> for CjCategoryNodeResponse {
+    fn from(node: &CjCategoryNode) -> Self {
+        Self {
+            id: node.id.clone(),
+            name: node.name.clone(),
+            children: node.children.iter().map(Self::from).collect(),
+        }
+    }
+}
+
+/// One CJ warehouse, as served to the admin UI.
+#[derive(Debug, Serialize)]
+pub struct CjWarehouseResponse {
+    pub id: Option<String>,
+    pub name: String,
+    pub area_en: Option<String>,
+    pub country_code: Option<String>,
+    pub disabled: bool,
+}
+
+impl From<&CjWarehouse> for CjWarehouseResponse {
+    fn from(warehouse: &CjWarehouse) -> Self {
+        Self {
+            id: warehouse.id.clone(),
+            name: warehouse.name.clone(),
+            area_en: warehouse.area_en.clone(),
+            country_code: warehouse.country_code.clone(),
+            disabled: warehouse.disabled,
+        }
+    }
+}
+
+/// Stock of one variant in one warehouse.
+#[derive(Debug, Serialize)]
+pub struct CjStockRowResponse {
+    pub warehouse_name: Option<String>,
+    pub country_code: Option<String>,
+    pub total: i64,
+    pub cj_inventory: i64,
+    pub factory_inventory: i64,
+    pub verified: Option<bool>,
+}
+
+impl From<&CjStockRow> for CjStockRowResponse {
+    fn from(row: &CjStockRow) -> Self {
+        Self {
+            warehouse_name: row.warehouse_name.clone(),
+            country_code: row.country_code.clone(),
+            total: row.total,
+            cj_inventory: row.cj_inventory,
+            factory_inventory: row.factory_inventory,
+            verified: row.verified,
+        }
+    }
+}
+
+/// One imported product variant with its CJ warehouse stock rows.
+/// Name/SKU come from the local product; quantities come from CJ.
+#[derive(Debug, Serialize)]
+pub struct CjVariantStockResponse {
+    pub cj_variant_id: String,
+    pub sku: String,
+    pub name: String,
+    pub total: i64,
+    pub warehouses: Vec<CjStockRowResponse>,
+}
+
+impl CjVariantStockResponse {
+    pub fn new(stock: &CjVariantStock, sku: String, name: String) -> Self {
+        Self {
+            cj_variant_id: stock.cj_variant_id.clone(),
+            sku,
+            name,
+            total: stock.total,
+            warehouses: stock.rows.iter().map(CjStockRowResponse::from).collect(),
+        }
+    }
+}
+
+/// Live CJ stock for one imported product (per variant, per
+/// warehouse), from a single getInventoryByPid call.
+#[derive(Debug, Serialize)]
+pub struct CjProductStockResponse {
+    pub product_id: String,
+    pub cj_product_id: String,
+    pub name: String,
+    pub total: i64,
+    pub variants: Vec<CjVariantStockResponse>,
 }
 
 #[derive(Debug, Serialize)]
