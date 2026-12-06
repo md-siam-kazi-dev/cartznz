@@ -1,10 +1,11 @@
 "use client";
 
+import { useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,19 @@ const inputClass =
   "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 const labelClass = "flex flex-col gap-1 text-sm font-medium";
 const errorClass = "text-sm font-normal text-destructive";
+
+/** Backend upload cap for product images (decoded bytes). */
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("could not read the selected file"));
+    reader.readAsDataURL(file);
+  });
+}
 
 function dollars(cents: number): number {
   return Math.round(cents) / 100;
@@ -125,6 +139,46 @@ export function ProductForm({ product }: { product?: Product }) {
 
   const images = useFieldArray({ control, name: "images" });
   const variants = useFieldArray({ control, name: "variants" });
+  const watchedImages = useWatch({ control, name: "images" });
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function onPickImageFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Reset the input so picking the same file again re-fires change.
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error("Image is too large — uploads are limited to 10 MB");
+      return;
+    }
+    setUploading(true);
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const uploaded = await productService.uploadImage({
+        filename: file.name,
+        data_base64: dataUrl,
+      });
+      images.append({
+        url: uploaded.url,
+        alt: "",
+        isPrimary: images.fields.length === 0,
+      });
+      toast.success("Image uploaded");
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError &&
+          error.code === "IMAGE_STORAGE_NOT_CONFIGURED"
+          ? "Image uploads are not configured — paste an image URL instead"
+          : error instanceof ApiError
+            ? error.message
+            : "Image upload failed",
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function onSubmit(values: ProductFormValues) {
     const payload: CreateProductInput = {
@@ -269,9 +323,20 @@ export function ProductForm({ product }: { product?: Product }) {
       </fieldset>
 
       <fieldset className="flex flex-col gap-4 rounded-xl border border-border p-4">
-        <legend className="px-1 text-sm font-semibold">Media (image URLs)</legend>
+        <legend className="px-1 text-sm font-semibold">Media</legend>
         {images.fields.map((field, i) => (
           <div key={field.id} className="flex flex-wrap items-end gap-2">
+            {watchedImages?.[i]?.url ? (
+              // Arbitrary remote URLs (ImgBB, CJ, pasted) — next/image
+              // would need every host allow-listed, so a plain img is
+              // used for this admin-only thumbnail.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={watchedImages[i].url}
+                alt=""
+                className="h-10 w-10 shrink-0 rounded-md border border-border object-cover"
+              />
+            ) : null}
             <label className="min-w-52 flex-1 flex-col gap-1 text-sm font-medium">
               URL (https)
               <input
@@ -302,15 +367,33 @@ export function ProductForm({ product }: { product?: Product }) {
             </Button>
           </div>
         ))}
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="hidden"
+            onChange={onPickImageFile}
+          />
+          <Button
+            type="button"
+            size="sm"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload /> {uploading ? "Uploading…" : "Upload image"}
+          </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => images.append({ url: "", alt: "", isPrimary: images.fields.length === 0 })}
           >
-            <Plus /> Add image
+            <Plus /> Add image URL
           </Button>
+          <span className="text-xs font-normal text-muted-foreground">
+            JPEG, PNG, WebP or GIF up to 10 MB — or paste a URL instead.
+          </span>
         </div>
         {errors.images?.root && (
           <span className={errorClass}>{errors.images.root.message}</span>

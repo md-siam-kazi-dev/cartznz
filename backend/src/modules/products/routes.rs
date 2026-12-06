@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, Query, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     routing::{get, patch, post},
     Json, Router,
 };
@@ -9,13 +9,16 @@ use crate::{
         errors::AppResult,
         responses::{self, ApiResponse, PaginatedData},
     },
-    infrastructure::storage::{CloudinaryStorage, ImageStorage},
+    infrastructure::storage::{CloudinaryStorage, ImageStorage, ImgbbStorage, UploadedImage},
     modules::auth::extractor::AdminUser,
     state::AppState,
 };
 
 use super::{
-    dto::{CreateProductRequest, ProductResponse, SetStatusRequest, UpdateProductRequest},
+    dto::{
+        CreateProductRequest, ProductResponse, SetStatusRequest, UpdateProductRequest,
+        UploadImageRequest,
+    },
     query::{ProductQuery, RawProductQuery},
     service::ProductService,
 };
@@ -165,6 +168,25 @@ async fn upload_signature(
     Ok(responses::ok("upload signature created", signature))
 }
 
+/// Body cap for the image-upload route only: a 10 MB image travels
+/// as ~13.3 MB of base64 JSON, far above the global 2 MB API cap
+/// (app.rs MAX_BODY_BYTES), so this route raises its own limit.
+const IMAGE_UPLOAD_BODY_LIMIT: usize = 16 * 1024 * 1024;
+
+/// Upload one product image to ImgBB through this backend (the API
+/// key stays server-side) and return the hosted URLs to store on the
+/// product. With no ImgBB key configured this returns 501
+/// IMAGE_STORAGE_NOT_CONFIGURED.
+async fn upload_image(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Json(input): Json<UploadImageRequest>,
+) -> OkJson<UploadedImage> {
+    let storage = ImgbbStorage::from_config(&state.config);
+    let uploaded = storage.upload(&input.filename, &input.data_base64).await?;
+    Ok(responses::ok("image uploaded", uploaded))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/products", get(list_public))
@@ -176,6 +198,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/admin/products/images/upload-signature",
             post(upload_signature),
+        )
+        .route(
+            "/admin/products/images/upload",
+            post(upload_image).layer(DefaultBodyLimit::max(IMAGE_UPLOAD_BODY_LIMIT)),
         )
         .route(
             "/admin/products/{id}",

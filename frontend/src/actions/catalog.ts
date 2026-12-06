@@ -21,6 +21,8 @@ import type {
   ProductStatus,
   UpdateCategoryInput,
   UpdateProductInput,
+  UploadedImage,
+  UploadProductImageInput,
   UploadSignature,
 } from "@/types/product";
 
@@ -129,6 +131,20 @@ export async function lowStockAction() {
 export async function uploadSignatureAction() {
   return runAction(() =>
     backend.post<UploadSignature>("/admin/products/images/upload-signature"),
+  );
+}
+
+/**
+ * ImgBB image upload. Unlike the Cloudinary signature flow, the file
+ * itself (as base64) passes through this action to our backend, which
+ * holds the ImgBB API key server-side and returns the hosted URL —
+ * the key never reaches the browser.
+ */
+export async function uploadProductImageAction(
+  input: UploadProductImageInput,
+) {
+  return runAction(() =>
+    backend.post<UploadedImage>("/admin/products/images/upload", input),
   );
 }
 

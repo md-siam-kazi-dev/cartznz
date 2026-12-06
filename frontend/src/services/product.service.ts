@@ -12,6 +12,7 @@ import {
   listProductsAction,
   lowStockAction,
   relatedProductsAction,
+  uploadProductImageAction,
   uploadSignatureAction,
 } from "@/actions/catalog";
 import { unwrap } from "@/lib/api-error";
@@ -22,6 +23,7 @@ import type {
   ProductListParams,
   ProductStatus,
   UpdateProductInput,
+  UploadProductImageInput,
 } from "@/types/product";
 
 /**
@@ -54,4 +56,7 @@ export const productService = {
     unwrap(await adjustInventoryAction(id, input)),
   lowStock: async () => unwrap(await lowStockAction()),
   uploadSignature: async () => unwrap(await uploadSignatureAction()),
+  /** Upload an image file (base64) via the backend to ImgBB. */
+  uploadImage: async (input: UploadProductImageInput) =>
+    unwrap(await uploadProductImageAction(input)),
 };

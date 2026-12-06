@@ -52,6 +52,11 @@ pub struct AppConfig {
     /// email/password auth never depends on it.
     pub google_client_id: Option<String>,
     pub google_client_secret: Option<String>,
+    /// ImgBB image storage: when set, admins can upload product
+    /// images through the backend (POST /admin/products/images/upload)
+    /// and get back hosted URLs. When absent, that endpoint reports
+    /// IMAGE_STORAGE_NOT_CONFIGURED; pasting image URLs is unaffected.
+    pub imgbb_api_key: Option<String>,
     /// Flat shipping rate in USD cents (Phase 4 pricing service).
     pub shipping_flat_rate_cents: i64,
     /// Orders at/above this post-discount subtotal (USD cents) ship free.
@@ -176,6 +181,9 @@ impl AppConfig {
             google_client_secret: std::env::var("GOOGLE_CLIENT_SECRET")
                 .ok()
                 .filter(|v| !v.is_empty()),
+            imgbb_api_key: std::env::var("IMGBB_API_KEY")
+                .ok()
+                .filter(|v| !v.is_empty()),
             shipping_flat_rate_cents: parse_or("SHIPPING_FLAT_RATE_CENTS", 999i64)?,
             free_shipping_threshold_cents: parse_or("FREE_SHIPPING_THRESHOLD_CENTS", 7500i64)?,
         };
@@ -298,6 +306,7 @@ pub(crate) fn test_config() -> AppConfig {
         stripe_webhook_secret: None,
         google_client_id: None,
         google_client_secret: None,
+        imgbb_api_key: None,
         shipping_flat_rate_cents: 999,
         free_shipping_threshold_cents: 7500,
     }

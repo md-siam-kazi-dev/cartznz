@@ -283,3 +283,17 @@ export interface UploadSignature {
   signature: string;
   folder: string;
 }
+
+/** Input for the ImgBB upload action: the file as base64 (a data URL
+ *  from FileReader is accepted as-is; the backend strips the prefix). */
+export interface UploadProductImageInput {
+  filename: string;
+  data_base64: string;
+}
+
+/** Hosted image URLs returned by POST /admin/products/images/upload. */
+export interface UploadedImage {
+  url: string;
+  displayUrl: string;
+  deleteUrl: string;
+}

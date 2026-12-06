@@ -270,6 +270,38 @@ mod tests {
         assert_eq!(body["error"]["code"], "GOOGLE_AUTH_NOT_CONFIGURED");
     }
 
+    #[tokio::test]
+    async fn image_upload_reports_501_when_imgbb_not_configured() {
+        // test_config has no IMGBB_API_KEY: an admin gets 501
+        // IMAGE_STORAGE_NOT_CONFIGURED before any network access, and
+        // anonymous callers are rejected by the extractor first.
+        let config = test_config();
+        let app = test_router_with(config.clone()).await;
+        let body = r#"{"filename":"x.png","data_base64":"iVBORw0KGgo="}"#;
+
+        let request = authed_request(
+            &config,
+            "POST",
+            "/api/v1/admin/products/images/upload",
+            "admin",
+            Some(body.to_string()),
+        );
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+        let json = body_json(response).await;
+        assert_eq!(json["success"], false);
+        assert_eq!(json["error"]["code"], "IMAGE_STORAGE_NOT_CONFIGURED");
+
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/admin/products/images/upload")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(body))
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
     fn authed_request(
         config: &AppConfig,
         method: &str,

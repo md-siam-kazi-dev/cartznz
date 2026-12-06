@@ -234,3 +234,13 @@ pub struct UpdateProductRequest {
 pub struct SetStatusRequest {
     pub status: String,
 }
+
+/// Admin image upload (ImgBB): the file arrives as base64 JSON
+/// through the BFF rather than as multipart, so it rides the same
+/// server-side client as every other admin call and the ImgBB API
+/// key never reaches the browser.
+#[derive(Debug, Deserialize)]
+pub struct UploadImageRequest {
+    pub filename: String,
+    pub data_base64: String,
+}

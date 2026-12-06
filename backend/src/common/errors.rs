@@ -24,6 +24,10 @@ pub enum AppError {
     Database(String),
     #[error("service unavailable: {0}")]
     ServiceUnavailable(String),
+    /// An upstream provider (e.g. the image host) failed or returned
+    /// an unusable response; the message is safe to show the caller.
+    #[error("bad gateway: {0}")]
+    BadGateway(String),
     #[error("too many requests: {0}")]
     TooManyRequests(String),
     #[error("image storage is not configured: {0}")]
@@ -54,6 +58,7 @@ impl AppError {
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::InsufficientStock(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::BadGateway(_) => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::StorageNotConfigured(_)
             | Self::PaymentNotConfigured(_)
@@ -74,6 +79,7 @@ impl AppError {
             Self::Conflict(_) => "CONFLICT",
             Self::InsufficientStock(_) => "INSUFFICIENT_STOCK",
             Self::ServiceUnavailable(_) => "SERVICE_UNAVAILABLE",
+            Self::BadGateway(_) => "BAD_GATEWAY",
             Self::TooManyRequests(_) => "RATE_LIMITED",
             Self::StorageNotConfigured(_) => "IMAGE_STORAGE_NOT_CONFIGURED",
             Self::PaymentNotConfigured(_) => "PAYMENT_NOT_CONFIGURED",
