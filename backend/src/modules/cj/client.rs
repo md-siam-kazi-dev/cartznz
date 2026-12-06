@@ -637,7 +637,19 @@ impl CjClient for CjHttpClient {
             params.push(("categoryId", category_id.trim().to_string()));
         }
         let data = self.get_data("/product/listV2", &params).await?;
-        Ok(mapping::search_items(&data))
+        let items = mapping::search_items(&data);
+        if items.is_empty() {
+            // CJ answered but nothing mapped — almost always a payload
+            // shape change. Keep a truncated raw sample in the server
+            // log so the drift is diagnosable instead of a silent
+            // "no products found" in the admin.
+            let raw = data.to_string();
+            tracing::warn!(
+                sample = %raw.chars().take(500).collect::<String>(),
+                "CJ listV2 returned data that mapped to zero search items"
+            );
+        }
+        Ok(items)
     }
 
     async fn product_detail(&self, cj_product_id: &str) -> AppResult<CjProductDetail> {

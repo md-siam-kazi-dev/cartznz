@@ -82,9 +82,23 @@ pub fn parse_decimal_to_cents(raw: &str) -> Option<i64> {
 }
 
 /// Price from a JSON value that may be a decimal string or a number.
+/// CJ expresses variant-product prices as a RANGE ("3.99--8.99",
+/// sometimes "3.99-8.99" or "3.99~8.99") in list/search payloads —
+/// the cost basis is the low end, so a range parses to its first
+/// segment. A leading '-' is a negative price, not a range, and
+/// stays rejected by `parse_decimal_to_cents`.
 pub fn price_value_to_cents(value: &Value) -> Option<i64> {
     match value {
-        Value::String(s) => parse_decimal_to_cents(s),
+        Value::String(s) => {
+            let s = s.trim();
+            let low_end = ["--", "~"]
+                .iter()
+                .find_map(|sep| s.split_once(sep))
+                .map(|(low, _)| low)
+                .or_else(|| s.char_indices().find(|(i, c)| *i > 0 && *c == '-').map(|(i, _)| &s[..i]))
+                .unwrap_or(s);
+            parse_decimal_to_cents(low_end)
+        }
         Value::Number(n) => parse_decimal_to_cents(&n.to_string()),
         _ => None,
     }
@@ -199,7 +213,7 @@ pub fn search_items(data: &Value) -> Vec<CjSearchItem> {
         .into_iter()
         .filter_map(|item| {
             let cj_product_id = get_str(item, &["id", "pid", "productId"])?;
-            let cost_cents = get_cents(item, &["nowPrice", "sellPrice", "price"])?;
+            let cost_cents = get_cents(item, &["nowPrice", "sellPrice", "discountPrice", "price"])?;
             Some(CjSearchItem {
                 cj_product_id,
                 name: get_str(item, &["nameEn", "productNameEn", "name"])
@@ -1134,6 +1148,45 @@ mod tests {
         assert_eq!(sell_price_cents(1), 2); // 1.5 rounds half-up
         assert_eq!(sell_price_cents(999), 1499); // 1498.5 → 1499
         assert_eq!(sell_price_cents(0), 0);
+    }
+
+    #[test]
+    fn range_prices_parse_to_their_low_end() {
+        // CJ list/search payloads price variant products as a range.
+        // Before this, every ranged item was silently dropped from
+        // search results (live bug: keyword search showed nothing).
+        let v = |s: &str| Value::String(s.to_string());
+        assert_eq!(price_value_to_cents(&v("3.99--8.99")), Some(399));
+        assert_eq!(price_value_to_cents(&v("3.99-8.99")), Some(399));
+        assert_eq!(price_value_to_cents(&v("3.99~8.99")), Some(399));
+        assert_eq!(price_value_to_cents(&v("3.99 -- 8.99")), Some(399));
+        assert_eq!(price_value_to_cents(&v("12.34")), Some(1234));
+        assert_eq!(price_value_to_cents(&v("-1.00")), None, "negative is not a range");
+        assert_eq!(price_value_to_cents(&v("")), None);
+    }
+
+    #[test]
+    fn search_maps_ranged_and_discountless_items() {
+        // Realistic listV2 shape: content[].productList[], one item
+        // priced as a range with an empty nowPrice, one plain.
+        let data = serde_json::json!({
+            "content": [{
+                "productList": [
+                    { "id": "P1", "nameEn": "Ranged", "sku": "S1",
+                      "bigImage": "https://img.example/1.jpg",
+                      "nowPrice": "", "sellPrice": "4.20--9.99",
+                      "warehouseInventoryNum": 10 },
+                    { "id": "P2", "nameEn": "Plain", "sku": "S2",
+                      "bigImage": "https://img.example/2.jpg",
+                      "sellPrice": "7.50", "warehouseInventoryNum": 3 }
+                ]
+            }],
+            "totalRecords": 2
+        });
+        let items = search_items(&data);
+        assert_eq!(items.len(), 2, "ranged-price items must not be dropped");
+        assert_eq!(items[0].cost_cents, 420, "low end of the range is the cost");
+        assert_eq!(items[1].cost_cents, 750);
     }
 
     #[test]
