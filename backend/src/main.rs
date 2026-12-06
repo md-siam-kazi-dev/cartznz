@@ -27,6 +27,14 @@ async fn main() -> anyhow::Result<()> {
         .await
         .with_context(|| format!("failed to bind {addr}"))?;
     info!("Cartznz API listening on {addr}");
-    axum::serve(listener, app::build_app(state)).await?;
+    // ConnectInfo supplies the connection peer address that client-IP
+    // resolution (common::client_ip) is built on — without it every
+    // request would resolve to "unknown".
+    axum::serve(
+        listener,
+        app::build_app(state)
+            .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

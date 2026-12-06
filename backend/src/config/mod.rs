@@ -1,5 +1,7 @@
 use anyhow::{bail, Context};
 
+use crate::common::client_ip::TrustedProxies;
+
 /// Application configuration loaded from environment variables.
 /// See ARCHITECTURE.md section 17.2 and backend/.env.example.
 #[derive(Debug, Clone)]
@@ -17,6 +19,12 @@ pub struct AppConfig {
     pub access_token_expiry: u64,
     pub refresh_token_expiry: u64,
     pub frontend_url: String,
+    /// Reverse proxies whose `X-Forwarded-For` / `X-Real-IP` headers
+    /// may be trusted for client-IP resolution (TRUSTED_PROXIES,
+    /// comma-separated IPs/CIDRs). Empty (the default) trusts no
+    /// forwarding headers: the connection peer address is the client
+    /// IP. See docs/security/SECURITY_ARCHITECTURE.md.
+    pub trusted_proxies: TrustedProxies,
     pub cookie_secure: bool,
     pub cookie_same_site: String,
     /// Emit Strict-Transport-Security. Defaults to true in production
@@ -89,6 +97,24 @@ impl AppConfig {
         let cookie_same_site = var_or("COOKIE_SAME_SITE", "lax").to_lowercase();
         validate_cookie_same_site(&cookie_same_site)?;
 
+        // A malformed TRUSTED_PROXIES entry is a startup error in
+        // every environment: silently ignoring it would either widen
+        // proxy trust or disable forwarding-header support unnoticed.
+        let trusted_proxies = TrustedProxies::parse(&var_or("TRUSTED_PROXIES", ""))
+            .map_err(|e| anyhow::anyhow!("invalid TRUSTED_PROXIES: {e}"))?;
+        if production && trusted_proxies.is_empty() {
+            // Not fatal: direct-to-backend deployments are legitimate.
+            // But behind a proxy/BFF an empty list means every request
+            // resolves to the proxy's own address, collapsing per-IP
+            // throttles into one shared bucket — flag it loudly.
+            tracing::warn!(
+                "TRUSTED_PROXIES is empty in production: client IPs resolve to the \
+                 direct connection peer. If a proxy or BFF fronts this backend, set \
+                 TRUSTED_PROXIES to its addresses so per-IP throttling keys on the \
+                 real client."
+            );
+        }
+
         let mongodb_uri_explicit = std::env::var("MONGODB_URI")
             .map(|v| !v.trim().is_empty())
             .unwrap_or(false);
@@ -121,6 +147,7 @@ impl AppConfig {
             access_token_expiry: parse_or("ACCESS_TOKEN_EXPIRY", 900u64)?,
             refresh_token_expiry: parse_or("REFRESH_TOKEN_EXPIRY", 604_800u64)?,
             frontend_url: var_or("FRONTEND_URL", "http://localhost:3000"),
+            trusted_proxies,
             cookie_secure,
             cookie_same_site,
             hsts_enabled: parse_or("ENABLE_HSTS", production)?,
@@ -256,6 +283,7 @@ pub(crate) fn test_config() -> AppConfig {
         access_token_expiry: 900,
         refresh_token_expiry: 604_800,
         frontend_url: "http://localhost:3000".to_string(),
+        trusted_proxies: TrustedProxies::default(),
         cookie_secure: false,
         cookie_same_site: "lax".to_string(),
         hsts_enabled: false,
@@ -320,6 +348,13 @@ mod tests {
     #[test]
     fn development_config_is_permissive() {
         assert!(validate_config(&test_config()).is_ok());
+    }
+
+    #[test]
+    fn test_config_trusts_no_proxies_by_default() {
+        // The safe default: no forwarding headers are trusted, so
+        // client IP is always the connection peer (audit H-1).
+        assert!(test_config().trusted_proxies.is_empty());
     }
 
     #[test]

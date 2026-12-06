@@ -1,6 +1,6 @@
 use axum::{
     extract::State,
-    http::{header, HeaderMap},
+    http::{header, HeaderMap, HeaderValue},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
     Json, Router,
@@ -8,6 +8,7 @@ use axum::{
 
 use crate::{
     common::{
+        client_ip::ClientIp,
         errors::{AppError, AppResult},
         responses,
     },
@@ -19,6 +20,7 @@ use super::{
     cookies,
     dto::*,
     extractor::AuthUser,
+    rate_limit::{REGISTER_LIMIT, REGISTER_WINDOW, RESET_LIMIT, RESET_WINDOW},
     service::{AuthService, IssuedSession},
 };
 
@@ -27,18 +29,15 @@ type OkJson<T> = AppResult<(
     Json<crate::common::responses::ApiResponse<T>>,
 )>;
 
-fn client_ip(headers: &HeaderMap) -> String {
-    for name in ["x-forwarded-for", "x-real-ip"] {
-        if let Some(value) = headers.get(name).and_then(|v| v.to_str().ok()) {
-            if let Some(first) = value.split(',').next() {
-                let ip = first.trim();
-                if !ip.is_empty() {
-                    return ip.to_string();
-                }
-            }
-        }
+/// The standard 429 envelope plus a `Retry-After` header (seconds
+/// until the throttling window resets). Envelope and status code are
+/// unchanged from any other `TooManyRequests` response.
+fn too_many_requests(message: &str, retry_after_secs: u64) -> Response {
+    let mut response = AppError::TooManyRequests(message.to_string()).into_response();
+    if let Ok(value) = HeaderValue::from_str(&retry_after_secs.max(1).to_string()) {
+        response.headers_mut().insert(header::RETRY_AFTER, value);
     }
-    "unknown".to_string()
+    response
 }
 
 fn user_agent(headers: &HeaderMap) -> Option<String> {
@@ -62,37 +61,52 @@ fn session_response(state: &AppState, message: &str, session: IssuedSession) -> 
 
 async fn register(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Json(input): Json<RegisterRequest>,
 ) -> AppResult<Response> {
-    let service = AuthService::new(&state.db, state.config.clone());
-    let session = service
-        .register(input, user_agent(&headers), Some(client_ip(&headers)))
+    // Account-creation throttle: 3 requests/minute per IP. The
+    // limiter is fail-closed — a store error rejects the attempt.
+    let status = state
+        .rate_limiter
+        .throttle("register", &ip, REGISTER_LIMIT, REGISTER_WINDOW)
         .await?;
+    if status.limited {
+        return Ok(too_many_requests(
+            "too many accounts created from this network; try again later",
+            status.retry_after_secs,
+        ));
+    }
+    let service = AuthService::new(&state.db, state.config.clone());
+    let session = service.register(input, user_agent(&headers), Some(ip)).await?;
     Ok(session_response(&state, "account created", session))
 }
 
 async fn login(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Json(input): Json<LoginRequest>,
 ) -> AppResult<Response> {
-    let ip = client_ip(&headers);
     let email_key = input.email.trim().to_lowercase();
-    if state.login_limiter.is_limited(&ip, &email_key) {
-        return Err(AppError::TooManyRequests(
-            "too many failed login attempts; try again later".into(),
+    // Fail-closed: a limiter store error rejects the attempt rather
+    // than letting it through uncounted.
+    let status = state.rate_limiter.login_status(&ip, &email_key).await?;
+    if status.limited {
+        return Ok(too_many_requests(
+            "too many failed login attempts; try again later",
+            status.retry_after_secs,
         ));
     }
     let service = AuthService::new(&state.db, state.config.clone());
     match service.login(input, user_agent(&headers), Some(ip.clone())).await {
         Ok(session) => {
-            state.login_limiter.record_success(&ip, &email_key);
+            state.rate_limiter.record_login_success(&ip, &email_key).await?;
             Ok(session_response(&state, "signed in", session))
         }
         Err(err) => {
             if matches!(err, AppError::Unauthorized) {
-                state.login_limiter.record_failure(&ip, &email_key);
+                state.rate_limiter.record_login_failure(&ip, &email_key).await?;
             }
             Err(err)
         }
@@ -102,16 +116,27 @@ async fn login(
 /// Google sign-in. Mirrors the login handler's session response; the
 /// failed-attempt limiter is keyed on (IP, "google") because there is
 /// no email to key on until Google has verified the identity.
+///
+/// When Google sign-in is not configured the endpoint is disabled
+/// (the service answers 501 before any database work), so there is
+/// nothing to throttle and the limiter is skipped — this also keeps
+/// the disabled-endpoint response independent of limiter health.
 async fn google_login(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Json(input): Json<GoogleLoginRequest>,
 ) -> AppResult<Response> {
-    let ip = client_ip(&headers);
-    if state.login_limiter.is_limited(&ip, "google") {
-        return Err(AppError::TooManyRequests(
-            "too many failed sign-in attempts; try again later".into(),
-        ));
+    let google_configured =
+        state.config.google_client_id.is_some() && state.config.google_client_secret.is_some();
+    if google_configured {
+        let status = state.rate_limiter.login_status(&ip, "google").await?;
+        if status.limited {
+            return Ok(too_many_requests(
+                "too many failed sign-in attempts; try again later",
+                status.retry_after_secs,
+            ));
+        }
     }
     let service = AuthService::new(&state.db, state.config.clone());
     match service
@@ -119,12 +144,14 @@ async fn google_login(
         .await
     {
         Ok(session) => {
-            state.login_limiter.record_success(&ip, "google");
+            if google_configured {
+                state.rate_limiter.record_login_success(&ip, "google").await?;
+            }
             Ok(session_response(&state, "signed in", session))
         }
         Err(err) => {
-            if matches!(err, AppError::Unauthorized) {
-                state.login_limiter.record_failure(&ip, "google");
+            if google_configured && matches!(err, AppError::Unauthorized) {
+                state.rate_limiter.record_login_failure(&ip, "google").await?;
             }
             Err(err)
         }
@@ -141,13 +168,15 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> AppResult<
     Ok(response)
 }
 
-async fn refresh(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+async fn refresh(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+) -> AppResult<Response> {
     let token = cookies::get_cookie(&headers, cookies::REFRESH_COOKIE)
         .ok_or(AppError::Unauthorized)?;
     let service = AuthService::new(&state.db, state.config.clone());
-    let session = service
-        .refresh(&token, user_agent(&headers), Some(client_ip(&headers)))
-        .await?;
+    let session = service.refresh(&token, user_agent(&headers), Some(ip)).await?;
     Ok(session_response(&state, "session refreshed", session))
 }
 
@@ -162,24 +191,64 @@ async fn me(
 
 async fn forgot_password(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Json(input): Json<ForgotPasswordRequest>,
-) -> OkJson<serde_json::Value> {
+) -> AppResult<Response> {
+    // Reset-request throttle: 3 per 15 minutes, enforced on BOTH the
+    // IP and the email dimension — an attacker rotating IPs still
+    // hits the per-email cap for a targeted account, and one network
+    // cannot flood arbitrary inboxes. Fail-closed like the others.
+    let by_ip = state
+        .rate_limiter
+        .throttle("forgot:ip", &ip, RESET_LIMIT, RESET_WINDOW)
+        .await?;
+    if by_ip.limited {
+        return Ok(too_many_requests(
+            "too many password reset requests; try again later",
+            by_ip.retry_after_secs,
+        ));
+    }
+    let email_key = input.email.trim().to_lowercase();
+    let by_email = state
+        .rate_limiter
+        .throttle("forgot:email", &email_key, RESET_LIMIT, RESET_WINDOW)
+        .await?;
+    if by_email.limited {
+        return Ok(too_many_requests(
+            "too many password reset requests; try again later",
+            by_email.retry_after_secs,
+        ));
+    }
     let service = AuthService::new(&state.db, state.config.clone());
     service.forgot_password(input).await?;
     // Generic message regardless of whether the account exists.
     Ok(responses::ok(
         "if an account with that email exists, a password reset link has been sent",
         serde_json::json!(null),
-    ))
+    )
+    .into_response())
 }
 
 async fn reset_password(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     Json(input): Json<ResetPasswordRequest>,
-) -> OkJson<serde_json::Value> {
+) -> AppResult<Response> {
+    // Reset-completion throttle: 3 per 15 minutes per IP (blunts
+    // token-guessing against the reset endpoint). Fail-closed.
+    let status = state
+        .rate_limiter
+        .throttle("reset:ip", &ip, RESET_LIMIT, RESET_WINDOW)
+        .await?;
+    if status.limited {
+        return Ok(too_many_requests(
+            "too many password reset attempts; try again later",
+            status.retry_after_secs,
+        ));
+    }
     let service = AuthService::new(&state.db, state.config.clone());
     service.reset_password(input).await?;
-    Ok(responses::ok("password has been reset", serde_json::json!(null)))
+    Ok(responses::ok("password has been reset", serde_json::json!(null)).into_response())
 }
 
 async fn change_password(

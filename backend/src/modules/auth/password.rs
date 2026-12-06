@@ -56,6 +56,7 @@ mod tests {
             access_token_expiry: 900,
             refresh_token_expiry: 604_800,
             frontend_url: "http://localhost:3000".into(),
+            trusted_proxies: crate::common::client_ip::TrustedProxies::default(),
             cookie_secure: false,
             cookie_same_site: "lax".into(),
             hsts_enabled: false,

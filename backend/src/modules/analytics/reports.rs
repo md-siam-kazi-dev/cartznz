@@ -1037,6 +1037,10 @@ mod tests {
             seo: Default::default(),
             rating: Default::default(),
             in_stock: quantity > 0,
+            cj_product_id: None,
+            cj_cost_cents: None,
+            cj_last_synced_at: None,
+            cj_auto_price: true,
             created_at: bson(date(2026, 1, 1)),
             updated_at: bson(date(2026, 1, 1)),
         }
