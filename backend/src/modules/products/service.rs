@@ -178,6 +178,12 @@ impl ProductService {
                     compare_at_price: v.compare_at_price,
                     inventory: v.inventory.clone(),
                     is_active: v.is_active,
+                    // CJ linkage is set only by the CJ import path;
+                    // a generic update replaces the variant list and
+                    // therefore deliberately drops stale CJ ids rather
+                    // than risk syncing against the wrong variant.
+                    cj_variant_id: None,
+                    cj_cost_cents: None,
                 })
             })
             .collect()
@@ -224,6 +230,10 @@ impl ProductService {
             seo: input.seo,
             rating: Rating::default(),
             in_stock: false,
+            cj_product_id: None,
+            cj_cost_cents: None,
+            cj_last_synced_at: None,
+            cj_auto_price: true,
             created_at: now,
             updated_at: now,
         };
@@ -236,6 +246,38 @@ impl ProductService {
         self.validate_product(&product, None).await?;
         let id = self.repo.insert(&product).await?;
         product.id = Some(id);
+        Ok(ProductResponse::from(&product))
+    }
+
+    /// Insert a fully built product document from an importer (the CJ
+    /// Dropshipping module). Runs the exact same slug-uniqueness,
+    /// category, SKU and field validation as an admin create — the
+    /// importer only controls how the document was mapped.
+    pub async fn create_imported(&self, mut product: Product) -> AppResult<ProductResponse> {
+        let base = if product.slug.trim().is_empty() {
+            slugify(&product.name)
+        } else {
+            slugify(&product.slug)
+        };
+        product.slug = self.unique_slug(&base, None).await?;
+        product.in_stock = compute_in_stock(&product);
+        self.validate_product(&product, None).await?;
+        let id = self.repo.insert(&product).await?;
+        product.id = Some(id);
+        Ok(ProductResponse::from(&product))
+    }
+
+    /// Persist a mutated product (CJ sync) with the same validation as
+    /// an admin update, excluding the product itself from uniqueness
+    /// checks.
+    pub async fn replace_validated(&self, mut product: Product) -> AppResult<ProductResponse> {
+        let id = product
+            .id
+            .ok_or_else(|| AppError::Internal("product has no id".into()))?;
+        product.in_stock = compute_in_stock(&product);
+        product.updated_at = DateTime::now();
+        self.validate_product(&product, Some(id)).await?;
+        self.repo.replace(&product).await?;
         Ok(ProductResponse::from(&product))
     }
 

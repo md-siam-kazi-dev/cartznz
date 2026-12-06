@@ -32,6 +32,8 @@ pub enum AppError {
     PaymentNotConfigured(String),
     #[error("google sign-in is not configured: {0}")]
     GoogleAuthNotConfigured(String),
+    #[error("cj dropshipping is not configured: {0}")]
+    CjNotConfigured(String),
     #[error("bad request: {0}")]
     BadRequest(String),
     /// The caller is authenticated but has no delivered purchase of the
@@ -55,7 +57,8 @@ impl AppError {
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::StorageNotConfigured(_)
             | Self::PaymentNotConfigured(_)
-            | Self::GoogleAuthNotConfigured(_) => StatusCode::NOT_IMPLEMENTED,
+            | Self::GoogleAuthNotConfigured(_)
+            | Self::CjNotConfigured(_) => StatusCode::NOT_IMPLEMENTED,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::NotPurchased(_) => StatusCode::FORBIDDEN,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -75,6 +78,7 @@ impl AppError {
             Self::StorageNotConfigured(_) => "IMAGE_STORAGE_NOT_CONFIGURED",
             Self::PaymentNotConfigured(_) => "PAYMENT_NOT_CONFIGURED",
             Self::GoogleAuthNotConfigured(_) => "GOOGLE_AUTH_NOT_CONFIGURED",
+            Self::CjNotConfigured(_) => "CJ_NOT_CONFIGURED",
             Self::BadRequest(_) => "BAD_REQUEST",
             Self::NotPurchased(_) => "NOT_PURCHASED",
             Self::Database(_) => "DATABASE_ERROR",

@@ -14,6 +14,7 @@ pub mod analytics;
 pub mod wishlist;
 pub mod notifications;
 pub mod settings;
+pub mod cj;
 
 use axum::Router;
 
@@ -38,6 +39,7 @@ pub fn router() -> Router<AppState> {
         .merge(wishlist::routes::router())
         .merge(notifications::routes::router())
         .merge(settings::routes::router())
+        .merge(cj::routes::router())
 }
 
 #[cfg(test)]

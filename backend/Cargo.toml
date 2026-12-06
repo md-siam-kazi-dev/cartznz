@@ -28,6 +28,11 @@ futures-util = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 hmac = "0.12"
 hex = "0.4"
+# CJ Dropshipping integration: the CJ API key is stored encrypted at
+# rest in MongoDB (AES-256-GCM, key derived from JWT_ACCESS_SECRET) —
+# see modules::cj::credentials.
+aes-gcm = "0.10"
+base64 = "0.22"
 
 # Test-only: oneshot HTTP-level router tests (src/app.rs) and response
 # body collection. Both crates are already in the dependency tree via

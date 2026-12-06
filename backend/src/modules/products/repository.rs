@@ -29,6 +29,27 @@ impl ProductRepository {
         Ok(self.collection.find_one(doc! { "_id": id }).await?)
     }
 
+    /// The product imported from a given CJ Dropshipping product id,
+    /// if any (CJ integration).
+    pub async fn find_by_cj_product_id(
+        &self,
+        cj_product_id: &str,
+    ) -> AppResult<Option<Product>> {
+        Ok(self
+            .collection
+            .find_one(doc! { "cjProductId": cj_product_id })
+            .await?)
+    }
+
+    /// Every product imported from CJ (drives the batched sync).
+    pub async fn list_cj_products(&self) -> AppResult<Vec<Product>> {
+        let cursor = self
+            .collection
+            .find(doc! { "cjProductId": { "$type": "string" } })
+            .await?;
+        Ok(cursor.try_collect().await?)
+    }
+
     pub async fn find_by_slug(&self, slug: &str, active_only: bool) -> AppResult<Option<Product>> {
         let mut filter = doc! { "slug": slug };
         if active_only {

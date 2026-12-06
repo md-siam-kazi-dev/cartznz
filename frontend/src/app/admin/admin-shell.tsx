@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   BarChart3,
   Boxes,
+  Download,
   LayoutDashboard,
   Menu,
   MessageSquareText,
@@ -51,6 +52,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
       { href: "/admin/products", label: "Products", icon: Package },
       { href: "/admin/categories", label: "Categories", icon: Tags },
       { href: "/admin/inventory", label: "Inventory", icon: Boxes },
+      { href: "/admin/cj-import", label: "CJ Import", icon: Download },
     ],
   },
   {

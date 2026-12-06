@@ -166,6 +166,27 @@ pub async fn init_indexes(db: &Database) -> anyhow::Result<()> {
         products.create_index(model).await.context(label)?;
     }
 
+    // CJ Dropshipping imports: one Cartznz product per CJ product.
+    // Sparse + partial on string values so manually created products
+    // (no cjProductId field / null) never collide.
+    products
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "cjProductId": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .sparse(true)
+                        .partial_filter_expression(
+                            doc! { "cjProductId": { "$type": "string" } },
+                        )
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("products.cjProductId index")?;
+
     let movements = db.collection::<mongodb::bson::Document>("inventory_movements");
     movements
         .create_index(
@@ -381,6 +402,24 @@ pub async fn init_indexes(db: &Database) -> anyhow::Result<()> {
         )
         .await
         .context("coupons.code unique index")?;
+
+    // --- Rate limiting (security Batch 1) ---
+    // Counters are keyed by the document `_id` (the limiter key), so
+    // the only index needed is TTL cleanup of expired windows.
+    let rate_limits = db.collection::<mongodb::bson::Document>("rate_limits");
+    rate_limits
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "expiresAt": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .expire_after(std::time::Duration::from_secs(0))
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("rate_limits.expiresAt TTL index")?;
 
     let audit_logs = db.collection::<mongodb::bson::Document>("audit_logs");
     audit_logs

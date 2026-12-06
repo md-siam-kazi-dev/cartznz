@@ -233,6 +233,10 @@ mod tests {
             seo: Seo::default(),
             rating: Rating::default(),
             in_stock: true,
+            cj_product_id: None,
+            cj_cost_cents: None,
+            cj_last_synced_at: None,
+            cj_auto_price: true,
             created_at: mongodb::bson::DateTime::now(),
             updated_at: mongodb::bson::DateTime::now(),
         }
@@ -289,6 +293,8 @@ mod tests {
             compare_at_price: None,
             inventory: inv(3, 0),
             is_active: true,
+            cj_variant_id: None,
+            cj_cost_cents: None,
         }];
         assert!(compute_in_stock(&p));
         p.variants[0].inventory = inv(3, 3);

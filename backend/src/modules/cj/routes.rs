@@ -1,0 +1,134 @@
+//! CJ Dropshipping admin routes. Every handler takes the
+//! `AdminUser` extractor first — anonymous callers get 401 and
+//! non-admin customers 403 before any CJ or database work happens.
+//! When no CJ API key is stored, the catalog endpoints answer
+//! 501 CJ_NOT_CONFIGURED (the same pattern as Google sign-in).
+
+use axum::{
+    extract::{Path, Query, State},
+    routing::{get, post},
+    Json, Router,
+};
+
+use crate::{
+    common::{
+        errors::AppResult,
+        responses::{self, ApiResponse},
+    },
+    modules::{auth::extractor::AdminUser, products::dto::ProductResponse},
+    state::AppState,
+};
+
+use super::{
+    dto::{
+        CjProductPreview, CjSearchItemResponse, CjSearchQuery, CjSettingsResponse,
+        ImportRequest, SyncAllResponse, UpdateCjSettingsRequest,
+    },
+    service::{CjService, CjSettingsService},
+};
+
+type OkJson<T> = AppResult<(axum::http::StatusCode, Json<ApiResponse<T>>)>;
+
+fn settings_service(state: &AppState) -> CjSettingsService {
+    CjSettingsService::new(&state.db, state.cj_store.clone())
+}
+
+fn catalog_service<'a>(state: &'a AppState) -> CjService<'a, super::client::CjHttpClient> {
+    CjService::new(&state.db, &state.cj_client)
+}
+
+// --- Connection settings ---------------------------------------------------
+
+async fn get_settings(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> OkJson<CjSettingsResponse> {
+    Ok(responses::ok(
+        "CJ connection status retrieved",
+        settings_service(&state).status().await?,
+    ))
+}
+
+async fn update_settings(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Json(input): Json<UpdateCjSettingsRequest>,
+) -> OkJson<CjSettingsResponse> {
+    Ok(responses::ok(
+        "CJ API key saved",
+        settings_service(&state)
+            .update_key(admin.0.user_id, input)
+            .await?,
+    ))
+}
+
+async fn delete_settings(
+    admin: AdminUser,
+    State(state): State<AppState>,
+) -> OkJson<CjSettingsResponse> {
+    Ok(responses::ok(
+        "CJ API key removed",
+        settings_service(&state).remove_key(admin.0.user_id).await?,
+    ))
+}
+
+// --- Catalog -----------------------------------------------------------------
+
+async fn search(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Query(query): Query<CjSearchQuery>,
+) -> OkJson<Vec<CjSearchItemResponse>> {
+    let items = catalog_service(&state)
+        .search(&query.keyword(), query.page(), query.size())
+        .await?;
+    Ok(responses::ok("CJ products retrieved", items))
+}
+
+async fn preview(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(cj_pid): Path<String>,
+) -> OkJson<CjProductPreview> {
+    let preview = catalog_service(&state).preview(&cj_pid).await?;
+    Ok(responses::ok("CJ product retrieved", preview))
+}
+
+async fn import(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Json(input): Json<ImportRequest>,
+) -> OkJson<ProductResponse> {
+    let product = catalog_service(&state).import(input).await?;
+    Ok(responses::created("CJ product imported as draft", product))
+}
+
+async fn sync_one(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> OkJson<ProductResponse> {
+    let product = catalog_service(&state).sync_one(&id).await?;
+    Ok(responses::ok("product synced from CJ", product))
+}
+
+async fn sync_all(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> OkJson<SyncAllResponse> {
+    let summary = catalog_service(&state).sync_all().await?;
+    Ok(responses::ok("CJ sync completed", summary))
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/admin/cj/settings",
+            get(get_settings).put(update_settings).delete(delete_settings),
+        )
+        .route("/admin/cj/search", get(search))
+        .route("/admin/cj/products/{cj_pid}", get(preview))
+        .route("/admin/cj/import", post(import))
+        .route("/admin/cj/products/{id}/sync", post(sync_one))
+        .route("/admin/cj/sync-all", post(sync_all))
+}

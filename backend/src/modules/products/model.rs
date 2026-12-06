@@ -66,6 +66,14 @@ pub struct ProductVariant {
     pub inventory: Inventory,
     #[serde(default = "default_true")]
     pub is_active: bool,
+    /// CJ Dropshipping variant id (`vid`) when this variant was
+    /// imported from CJ; `None` for manually created products.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cj_variant_id: Option<String>,
+    /// CJ cost (integer USD cents) this variant's price was derived
+    /// from at the last import/sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cj_cost_cents: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -136,6 +144,27 @@ pub struct Product {
     /// availability with a plain indexed field.
     #[serde(default)]
     pub in_stock: bool,
+    /// CJ Dropshipping product id (`pid`) when this product was
+    /// imported from CJ; `None` for manually created products. A
+    /// unique sparse index on this field (database::init_indexes)
+    /// makes duplicate imports impossible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cj_product_id: Option<String>,
+    /// CJ cost (integer USD cents) the product price was derived from
+    /// at the last import/sync (for variant products: the CJ product
+    /// cost when CJ reports one, else the cheapest variant cost).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cj_cost_cents: Option<i64>,
+    /// When the CJ price/stock sync last refreshed this product.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cj_last_synced_at: Option<DateTime>,
+    /// Whether sync may rewrite prices from current CJ cost
+    /// (cost + 50%). Defaults to true for imported products; an admin
+    /// can freeze a hand-set price by turning it off (the field is
+    /// preserved across the generic product update path, which never
+    /// writes it).
+    #[serde(default = "default_true")]
+    pub cj_auto_price: bool,
     pub created_at: DateTime,
     pub updated_at: DateTime,
 }
