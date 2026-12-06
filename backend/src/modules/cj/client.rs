@@ -563,28 +563,36 @@ fn envelope_ok_verbose(payload: &Value, context: &str) -> AppResult<()> {
     }
 }
 
-/// Unwrap CJ's `{code, result, message, data}` envelope. `data: null`
-/// is how CJ reports a missing entity on the query endpoints, so it
-/// maps to NotFound; a non-200 code maps to ServiceUnavailable with
-/// CJ's message logged (never leaked raw to clients).
+/// Unwrap CJ's `{code, result, message, data}` envelope.
+///
+/// Failure is checked FIRST: CJ error envelopes carry `data: null`,
+/// so testing data before success (the old order) disguised every
+/// CJ error — bad token, missing API permission, bad parameters —
+/// as a misleading "CJ product not found" (the live search bug:
+/// keyword search showed that error for every query). Failures now
+/// surface CJ's own code and message; this integration is
+/// admin-only, and CJ's message is the actionable diagnosis.
+///
+/// A successful envelope with `data: null` unwraps to `Value::Null`
+/// and each caller decides what empty means: search maps it to an
+/// empty list, product detail maps it to NotFound.
 fn envelope_data(payload: &Value) -> AppResult<Value> {
-    let code = payload.get("code").and_then(Value::as_i64);
-    let success = envelope_success(payload);
+    if !envelope_success(payload) {
+        let code = payload.get("code").and_then(Value::as_i64);
+        let message = payload
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown error");
+        let message: String = message.chars().take(200).collect();
+        tracing::warn!("CJ API error (code {code:?}): {message}");
+        return Err(AppError::ServiceUnavailable(format!(
+            "CJ Dropshipping request failed (code {}): {message}",
+            code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())
+        )));
+    }
     match payload.get("data") {
-        Some(Value::Null) | None => Err(AppError::NotFound(
-            "CJ product not found".to_string(),
-        )),
-        Some(data) if success => Ok(data.clone()),
-        Some(_) => {
-            let message = payload
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown error");
-            tracing::warn!("CJ API error (code {code:?}): {message}");
-            Err(AppError::ServiceUnavailable(
-                "CJ Dropshipping request failed".into(),
-            ))
-        }
+        Some(Value::Null) | None => Ok(Value::Null),
+        Some(data) => Ok(data.clone()),
     }
 }
 
@@ -828,12 +836,11 @@ mod tests {
     }
 
     #[test]
-    fn envelope_null_data_is_not_found() {
+    fn envelope_success_null_data_unwraps_to_null() {
+        // Successful-but-empty: callers decide what empty means
+        // (search → empty list, detail → NotFound downstream).
         let payload = serde_json::json!({"code": 200, "result": true, "data": null});
-        assert!(matches!(
-            envelope_data(&payload),
-            Err(AppError::NotFound(_))
-        ));
+        assert_eq!(envelope_data(&payload).unwrap(), Value::Null);
     }
 
     #[test]
@@ -843,6 +850,22 @@ mod tests {
             envelope_data(&payload),
             Err(AppError::ServiceUnavailable(_))
         ));
+    }
+
+    #[test]
+    fn envelope_error_with_null_data_surfaces_cjs_message() {
+        // Regression: CJ error envelopes carry data:null — checking
+        // data before success turned every CJ failure into a fake
+        // "CJ product not found", hiding the real cause (this is
+        // what broke keyword search live).
+        let payload = serde_json::json!({
+            "code": 1602002, "result": false,
+            "message": "No permission to call this interface", "data": null
+        });
+        let err = envelope_data(&payload).unwrap_err();
+        assert!(matches!(err, AppError::ServiceUnavailable(_)));
+        assert!(err.to_string().contains("1602002"));
+        assert!(err.to_string().contains("No permission"));
     }
 
     #[test]
