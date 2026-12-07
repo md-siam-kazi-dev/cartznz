@@ -465,5 +465,101 @@ pub async fn init_indexes(db: &Database) -> anyhow::Result<()> {
         .await
         .context("cj_fulfillments.cjOrder index")?;
 
+    // --- Blog ---
+    // Unique slugs everywhere; the public reads filter by status +
+    // publish/schedule dates and join on the id arrays.
+    let blog_posts = db.collection::<mongodb::bson::Document>("blog_posts");
+    blog_posts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "slug": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("blog_posts.slug unique index")?;
+    blog_posts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "status": 1, "publishedAt": -1 })
+                .build(),
+        )
+        .await
+        .context("blog_posts.status+published index")?;
+    blog_posts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "status": 1, "scheduledAt": 1 })
+                .build(),
+        )
+        .await
+        .context("blog_posts.status+scheduled index")?;
+    blog_posts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "categoryIds": 1 })
+                .build(),
+        )
+        .await
+        .context("blog_posts.categoryIds index")?;
+    blog_posts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "tagIds": 1 })
+                .build(),
+        )
+        .await
+        .context("blog_posts.tagIds index")?;
+    blog_posts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "relatedProductIds": 1 })
+                .build(),
+        )
+        .await
+        .context("blog_posts.relatedProductIds index")?;
+    blog_posts
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "viewCount": -1 })
+                .build(),
+        )
+        .await
+        .context("blog_posts.viewCount index")?;
+
+    let blog_categories = db.collection::<mongodb::bson::Document>("blog_categories");
+    blog_categories
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "slug": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("blog_categories.slug unique index")?;
+
+    let blog_tags = db.collection::<mongodb::bson::Document>("blog_tags");
+    blog_tags
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "slug": 1 })
+                .options(
+                    mongodb::options::IndexOptions::builder()
+                        .unique(true)
+                        .build(),
+                )
+                .build(),
+        )
+        .await
+        .context("blog_tags.slug unique index")?;
+
     Ok(())
 }
