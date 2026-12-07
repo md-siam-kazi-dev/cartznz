@@ -20,24 +20,6 @@ import { cn } from "@/lib/utils";
 const inputClass =
   "h-10 rounded-md border border-input bg-background px-3 text-sm";
 
-/**
- * Advisory strength word — display only, never a submission rule.
- * The backend's only password rules are length 8–128 plus (in this
- * schema) confirmation matching; this hint just helps users pick a
- * better password within those bounds.
- */
-function passwordStrength(password: string): "Weak" | "Fair" | "Strong" {
-  let score = 0;
-  if (password.length >= 8) score += 1;
-  if (password.length >= 12) score += 1;
-  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
-  if (/\d/.test(password)) score += 1;
-  if (/[^A-Za-z0-9]/.test(password)) score += 1;
-  if (score <= 2) return "Weak";
-  if (score <= 3) return "Fair";
-  return "Strong";
-}
-
 function ChecklistItem({ ok, label }: { ok: boolean; label: string }) {
   const Icon = ok ? Check : X;
   return (
@@ -64,13 +46,19 @@ export function RegisterForm() {
   } = useForm<RegisterInput>({ resolver: zodResolver(registerSchema) });
 
   // Live cross-check, recomputed on every keystroke: the checklist and
-  // the submit gate read the watched values directly (the zod refine
-  // still guards submission itself).
+  // the submit gate read the watched values directly (the zod schema
+  // still guards submission itself). The rules mirror the backend's
+  // strong-password validator exactly.
   const password = useWatch({ control, name: "password" }) ?? "";
   const confirmPassword = useWatch({ control, name: "confirmPassword" }) ?? "";
   const lengthOk = password.length >= 8 && password.length <= 128;
+  const lowerOk = /[a-z]/.test(password);
+  const upperOk = /[A-Z]/.test(password);
+  const digitOk = /\d/.test(password);
+  const specialOk = /[^A-Za-z0-9]/.test(password);
   const matchOk = confirmPassword.length > 0 && confirmPassword === password;
-  const passwordsValid = lengthOk && matchOk;
+  const passwordsValid =
+    lengthOk && lowerOk && upperOk && digitOk && specialOk && matchOk;
 
   async function onSubmit(values: RegisterInput) {
     try {
@@ -144,17 +132,14 @@ export function RegisterForm() {
         )}
       </label>
       {/* Live cross-check: updates as the user types in either field. */}
-      <div className="flex flex-col gap-1.5">
-        <ul className="flex flex-col gap-1 text-xs">
-          <ChecklistItem ok={lengthOk} label="At least 8 characters" />
-          <ChecklistItem ok={matchOk} label="Passwords match" />
-        </ul>
-        {password.length >= 8 && (
-          <p className="text-xs text-muted-foreground">
-            Password strength: {passwordStrength(password)}
-          </p>
-        )}
-      </div>
+      <ul className="flex flex-col gap-1 text-xs">
+        <ChecklistItem ok={lengthOk} label="At least 8 characters" />
+        <ChecklistItem ok={lowerOk} label="A lowercase letter (a–z)" />
+        <ChecklistItem ok={upperOk} label="An uppercase letter (A–Z)" />
+        <ChecklistItem ok={digitOk} label="A number (0–9)" />
+        <ChecklistItem ok={specialOk} label="A special character (!@#$…)" />
+        <ChecklistItem ok={matchOk} label="Passwords match" />
+      </ul>
       <label className="flex flex-col gap-1 text-sm font-medium">
         Confirm password
         <PasswordInput
