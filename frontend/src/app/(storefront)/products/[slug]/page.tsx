@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { Container } from "@/components/shared/container";
 import { ProductDetailSkeleton } from "@/components/skeletons/product-skeletons";
 import { ProductDetail } from "@/features/products/components/product-detail";
+import { ProductDescription } from "@/features/products/components/product-description";
 import { ProductReviews } from "@/features/reviews/components/product-reviews";
 import { ProductGrid } from "@/features/products/components/product-grid";
 import { ApiError } from "@/lib/api-error";
@@ -142,9 +143,7 @@ async function ProductContent({
           {product.description && (
             <section className="mt-12 max-w-3xl">
               <h2 className="mb-3 text-xl font-semibold">Description</h2>
-              <p className="whitespace-pre-line text-muted-foreground">
-                {product.description}
-              </p>
+              <ProductDescription description={product.description} />
             </section>
           )}
 
