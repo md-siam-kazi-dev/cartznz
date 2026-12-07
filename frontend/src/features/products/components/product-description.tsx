@@ -1,4 +1,4 @@
-import DOMPurify from "isomorphic-dompurify";
+import { sanitizeDescriptionHtml } from "../lib/sanitize-description";
 
 const HTML_TAG = /<\/?[a-z][\s\S]*?>/i;
 
@@ -10,11 +10,12 @@ const HTML_TAG = /<\/?[a-z][\s\S]*?>/i;
  * or markup pasted into the admin editor — is rendered as
  * formatted content instead of showing raw tags to shoppers.
  *
- * The HTML is sanitized first (DOMPurify): CJ descriptions come
- * from third-party sellers, so scripts, event handlers, inline
- * styles and non-http(s) URLs never reach the page. Only simple
- * formatting tags survive, and the wrapper classes keep embedded
- * images and tables inside the layout.
+ * The HTML is sanitized first with the dependency-free allowlist
+ * sanitizer (see lib/sanitize-description.ts): CJ descriptions
+ * come from third-party sellers, so scripts, event handlers,
+ * inline styles and unsafe URLs never reach the page. Only
+ * simple formatting tags survive, and the wrapper classes keep
+ * embedded images and tables inside the layout.
  */
 export function ProductDescription({ description }: { description: string }) {
   if (!HTML_TAG.test(description)) {
@@ -23,17 +24,7 @@ export function ProductDescription({ description }: { description: string }) {
     );
   }
 
-  const clean = DOMPurify.sanitize(description, {
-    ALLOWED_TAGS: [
-      "p", "br", "b", "strong", "i", "em", "u", "s",
-      "ul", "ol", "li", "div", "span",
-      "img", "table", "thead", "tbody", "tfoot", "tr", "td", "th",
-      "h1", "h2", "h3", "h4", "h5", "h6",
-      "blockquote", "a", "hr",
-    ],
-    ALLOWED_ATTR: ["src", "alt", "title", "href", "target", "rel", "colspan", "rowspan"],
-    ALLOW_DATA_ATTR: false,
-  });
+  const clean = sanitizeDescriptionHtml(description);
 
   return (
     <div
