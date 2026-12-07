@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { RegisterForm } from "@/features/auth/components/register-form";
+import { GuestOnly } from "@/features/auth/components/guest-only";
 
 export const metadata: Metadata = {
   title: "Create account",
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function RegisterPage() {
   return (
-    <>
+    <GuestOnly>
       <div className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
         <p className="text-sm text-muted-foreground">
@@ -17,6 +18,6 @@ export default function RegisterPage() {
         </p>
       </div>
       <RegisterForm />
-    </>
+    </GuestOnly>
   );
 }
