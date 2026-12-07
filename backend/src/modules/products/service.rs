@@ -29,6 +29,16 @@ use super::{
     },
 };
 
+/// The homepage Featured section holds at most this many
+/// products; featuring a ninth is rejected at save time.
+pub const MAX_FEATURED_PRODUCTS: u64 = 8;
+
+/// Pure cap rule: a product may be (or stay) featured when it is
+/// already featured, or when fewer than MAX_FEATURED_PRODUCTS are.
+pub fn featured_slot_available(featured_count: u64, already_featured: bool) -> bool {
+    already_featured || featured_count < MAX_FEATURED_PRODUCTS
+}
+
 #[derive(Clone)]
 pub struct ProductService {
     repo: ProductRepository,
@@ -112,6 +122,21 @@ impl ProductService {
             }
         }
         Ok(())
+    }
+
+    /// Enforce the featured-products cap for a save whose result
+    /// would be featured. `already_featured` is the product's
+    /// current flag (false on create), so re-saving an already
+    /// featured product never trips the cap.
+    async fn ensure_featured_slot(&self, already_featured: bool) -> AppResult<()> {
+        let count = self.repo.count_featured().await?;
+        if featured_slot_available(count, already_featured) {
+            Ok(())
+        } else {
+            Err(AppError::Validation(format!(
+                "maximum of {MAX_FEATURED_PRODUCTS} featured products reached — unfeature another product first"
+            )))
+        }
     }
 
     /// Full validation of a product document that is about to be stored.
@@ -243,6 +268,9 @@ impl ProductService {
         };
         product.slug = self.unique_slug(&base, None).await?;
         product.in_stock = compute_in_stock(&product);
+        if product.is_featured {
+            self.ensure_featured_slot(false).await?;
+        }
         self.validate_product(&product, None).await?;
         let id = self.repo.insert(&product).await?;
         product.id = Some(id);
@@ -292,6 +320,7 @@ impl ProductService {
             .find_by_id(id)
             .await?
             .ok_or_else(|| AppError::NotFound("product not found".to_string()))?;
+        let was_featured = product.is_featured;
 
         if let Some(name) = input.name {
             product.name = name.trim().to_string();
@@ -356,6 +385,9 @@ impl ProductService {
         }
         product.in_stock = compute_in_stock(&product);
         product.updated_at = DateTime::now();
+        if product.is_featured {
+            self.ensure_featured_slot(was_featured).await?;
+        }
         self.validate_product(&product, Some(id)).await?;
         self.repo.replace(&product).await?;
         Ok(ProductResponse::from(&product))
@@ -599,5 +631,25 @@ impl ProductService {
             .list(filter, doc! { "isFeatured": -1, "createdAt": -1 }, 0, limit)
             .await?;
         Ok(items.iter().map(ProductResponse::from).collect())
+    }
+}
+
+#[cfg(test)]
+mod featured_cap_tests {
+    use super::{featured_slot_available, MAX_FEATURED_PRODUCTS};
+
+    #[test]
+    fn featured_cap_allows_up_to_eight_and_blocks_the_ninth() {
+        assert_eq!(MAX_FEATURED_PRODUCTS, 8);
+        assert!(featured_slot_available(0, false));
+        assert!(featured_slot_available(7, false));
+        assert!(!featured_slot_available(8, false));
+        assert!(!featured_slot_available(12, false));
+    }
+
+    #[test]
+    fn featured_cap_never_blocks_resaving_an_already_featured_product() {
+        assert!(featured_slot_available(8, true));
+        assert!(featured_slot_available(20, true));
     }
 }

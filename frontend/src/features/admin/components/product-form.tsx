@@ -613,6 +613,9 @@ export function ProductForm({ product }: { product?: Product }) {
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input type="checkbox" {...register("isFeatured")} />
             Featured product
+            <span className="font-normal text-muted-foreground">
+              (homepage section, max 8)
+            </span>
           </label>
         </div>
         <label className={labelClass}>

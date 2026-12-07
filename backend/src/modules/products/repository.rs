@@ -148,6 +148,15 @@ impl ProductRepository {
             .await?)
     }
 
+    /// How many products are currently flagged featured — the
+    /// homepage section is capped (see MAX_FEATURED_PRODUCTS).
+    pub async fn count_featured(&self) -> AppResult<u64> {
+        Ok(self
+            .collection
+            .count_documents(doc! { "isFeatured": true })
+            .await?)
+    }
+
     /// Store the denormalized rating summary maintained by the
     /// reviews module (Phase 5).
     pub async fn update_rating(

@@ -43,7 +43,7 @@ async fn featured(State(state): State<AppState>) -> OkJson<Vec<ProductResponse>>
     let service = ProductService::new(&state.db);
     Ok(responses::ok(
         "featured products retrieved",
-        service.featured(12).await?,
+        service.featured(8).await?,
     ))
 }
 
