@@ -477,7 +477,7 @@ export default function AdminCjImportPage() {
                         Imported
                       </span>
                       <Link
-                        href={`/admin/products/${item.imported_product_id}`}
+                        href={`/admin/products/${item.imported_product_id}/edit`}
                         className="text-sm font-medium underline underline-offset-4"
                       >
                         Open draft
