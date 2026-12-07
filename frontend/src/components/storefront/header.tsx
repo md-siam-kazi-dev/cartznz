@@ -85,6 +85,12 @@ export function Header() {
           >
             Shop
           </Link>
+          <Link
+            href="/blog"
+            className="hidden shrink-0 text-sm font-medium underline-offset-4 hover:underline md:inline"
+          >
+            Blog
+          </Link>
           <Suspense fallback={null}>
             <SearchBox className="hidden max-w-md md:block" />
           </Suspense>
@@ -158,6 +164,15 @@ export function Header() {
                   onClick={closeMenu}
                 >
                   Shop
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/blog"
+                  className="block rounded-md px-2 py-2.5 text-sm font-medium hover:bg-accent"
+                  onClick={closeMenu}
+                >
+                  Blog
                 </Link>
               </li>
               <li>

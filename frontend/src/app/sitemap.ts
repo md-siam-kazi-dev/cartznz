@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { APP_URL } from "@/constants";
 import { backend } from "@/server/backend";
 import type { Paginated } from "@/types/api";
+import type { BlogCategory, BlogPostSummary, BlogTag } from "@/types/blog";
 import type { Category, Product } from "@/types/product";
 
 /**
@@ -44,6 +45,19 @@ async function fetchProducts(): Promise<Product[]> {
   return products;
 }
 
+async function fetchBlogPosts(): Promise<BlogPostSummary[]> {
+  const posts: BlogPostSummary[] = [];
+  for (let page = 1; page <= MAX_PRODUCT_PAGES; page++) {
+    const data = await fetchJson<Paginated<BlogPostSummary>>(
+      `/blog/posts?page=${page}&limit=${PAGE_SIZE}`,
+    );
+    if (!data) break;
+    posts.push(...data.items);
+    if (page >= data.pagination.total_pages) break;
+  }
+  return posts;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Defer to request time: the catalog is fetched live from the API.
   await connection();
@@ -51,12 +65,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${APP_URL}/`, changeFrequency: "daily", priority: 1 },
     { url: `${APP_URL}/products`, changeFrequency: "daily", priority: 0.9 },
+    { url: `${APP_URL}/blog`, changeFrequency: "daily", priority: 0.8 },
   ];
 
-  const [products, categories] = await Promise.all([
-    fetchProducts(),
-    fetchJson<Category[]>("/categories"),
-  ]);
+  const [products, categories, blogPosts, blogCategories, blogTags] =
+    await Promise.all([
+      fetchProducts(),
+      fetchJson<Category[]>("/categories"),
+      fetchBlogPosts(),
+      fetchJson<BlogCategory[]>("/blog/categories"),
+      fetchJson<BlogTag[]>("/blog/tags"),
+    ]);
 
   const productRoutes: MetadataRoute.Sitemap = products.map((product) => ({
     url: `${APP_URL}/products/${product.slug}`,
@@ -77,5 +96,35 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
   );
 
-  return [...staticRoutes, ...categoryRoutes, ...productRoutes];
+  // Blog URLs: the public API only ever returns published (or
+  // due-scheduled) articles, so drafts can never leak in here.
+  const blogPostRoutes: MetadataRoute.Sitemap = blogPosts.map((post) => ({
+    url: `${APP_URL}/blog/${post.slug}`,
+    lastModified: post.updatedAt ? new Date(post.updatedAt) : undefined,
+    changeFrequency: "weekly",
+    priority: 0.7,
+  }));
+  const blogCategoryRoutes: MetadataRoute.Sitemap = (blogCategories ?? [])
+    .filter((category) => category.postCount > 0)
+    .map((category) => ({
+      url: `${APP_URL}/blog/category/${category.slug}`,
+      changeFrequency: "weekly",
+      priority: 0.5,
+    }));
+  const blogTagRoutes: MetadataRoute.Sitemap = (blogTags ?? [])
+    .filter((tag) => tag.postCount > 0)
+    .map((tag) => ({
+      url: `${APP_URL}/blog/tag/${tag.slug}`,
+      changeFrequency: "weekly",
+      priority: 0.4,
+    }));
+
+  return [
+    ...staticRoutes,
+    ...categoryRoutes,
+    ...productRoutes,
+    ...blogPostRoutes,
+    ...blogCategoryRoutes,
+    ...blogTagRoutes,
+  ];
 }

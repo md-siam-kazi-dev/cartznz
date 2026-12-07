@@ -5,8 +5,10 @@ import { notFound } from "next/navigation";
 
 import { Container } from "@/components/shared/container";
 import { ProductDetailSkeleton } from "@/components/skeletons/product-skeletons";
+import { ArticleCard } from "@/features/blog/components/article-card";
 import { ProductDetail } from "@/features/products/components/product-detail";
 import { ProductDescription } from "@/features/products/components/product-description";
+import { blogService } from "@/services/blog.service";
 import { ProductReviews } from "@/features/reviews/components/product-reviews";
 import { ProductGrid } from "@/features/products/components/product-grid";
 import { ApiError } from "@/lib/api-error";
@@ -91,6 +93,7 @@ async function ProductContent({
   if (!product) notFound();
 
   const related = await productService.related(slug).catch(() => []);
+  const guides = await blogService.forProduct(product.id).catch(() => []);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -168,6 +171,19 @@ async function ProductContent({
             <h2 className="mb-3 text-xl font-semibold">Reviews</h2>
             <ProductReviews productId={product.id} />
           </section>
+
+          {guides.length > 0 && (
+            <section className="mt-14">
+              <h2 className="mb-6 text-2xl font-semibold tracking-tight">
+                Related buying guides
+              </h2>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {guides.map((guide) => (
+                  <ArticleCard key={guide.id} post={guide} />
+                ))}
+              </div>
+            </section>
+          )}
 
           {related.length > 0 && (
             <section className="mt-14">

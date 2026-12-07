@@ -21,7 +21,15 @@ const ALLOWED_TAGS = new Set([
   "img", "table", "thead", "tbody", "tfoot", "tr", "td", "th",
   "h1", "h2", "h3", "h4", "h5", "h6",
   "blockquote", "a", "hr",
+  // Article content (blog): code blocks and captioned figures.
+  "pre", "code", "figure", "figcaption",
+  // iframes are special-cased in the main loop (YouTube only).
+  "iframe",
 ]);
+
+/** Only YouTube embed players may be iframed into an article. */
+const YOUTUBE_EMBED =
+  /^https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com)\/embed\/[\w-]+(\?.*)?$/;
 
 /** Elements removed together with everything inside them. */
 const DROP_CONTENT_TAGS = new Set([
@@ -156,6 +164,20 @@ export function sanitizeDescriptionHtml(html: string): string {
         dropping.depth += closing ? -1 : 1;
         if (dropping.depth <= 0) dropping = null;
       }
+      continue;
+    }
+    if (name === "iframe") {
+      if (closing) {
+        out += "</iframe>";
+        continue;
+      }
+      const src = parseAttrs(rawAttrs).get("src") ?? "";
+      if (!YOUTUBE_EMBED.test(src.trim())) {
+        // Not a YouTube embed: drop the element and its contents.
+        dropping = { tag: "iframe", depth: 1 };
+        continue;
+      }
+      out += `<iframe src="${escapeAttr(src.trim())}" loading="lazy" allowfullscreen title="YouTube video player">`;
       continue;
     }
     if (DROP_CONTENT_TAGS.has(name)) {
