@@ -8,9 +8,12 @@ import {
   BarChart3,
   Boxes,
   Download,
+  FolderTree,
+  Hash,
   LayoutDashboard,
   Menu,
   MessageSquareText,
+  Newspaper,
   Package,
   Settings,
   ShoppingCart,
@@ -53,6 +56,14 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
       { href: "/admin/categories", label: "Categories", icon: Tags },
       { href: "/admin/inventory", label: "Inventory", icon: Boxes },
       { href: "/admin/cj-import", label: "CJ Import", icon: Download },
+    ],
+  },
+  {
+    title: "Content",
+    items: [
+      { href: "/admin/blog", label: "Blog Posts", icon: Newspaper },
+      { href: "/admin/blog/categories", label: "Blog Categories", icon: FolderTree },
+      { href: "/admin/blog/tags", label: "Blog Tags", icon: Hash },
     ],
   },
   {
