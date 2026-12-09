@@ -26,7 +26,7 @@ use super::{
     dto::{
         AdminListQuery, BlogCategoryResponse, BlogPostAdmin, BlogPostDetail, BlogPostSummary,
         BlogStats, BlogTagResponse, NamedRef, PublicListQuery, RelatedProduct, ScheduleRequest,
-        UpsertCategoryRequest, UpsertPostRequest, UpsertTagRequest,
+        UpsertCategoryRequest, UpsertPostRequest, UpsertTagRequest, rfc3339, rfc3339_opt,
     },
     model::{
         BlogCategory, BlogPost, BlogTag, STATUS_DRAFT, STATUS_PUBLISHED, STATUS_SCHEDULED,
@@ -181,12 +181,12 @@ impl BlogService {
             categories: resolve(&post.category_ids, cats),
             tags: resolve(&post.tag_ids, tags),
             status: post.status.clone(),
-            published_at: post.display_date(),
+            published_at: rfc3339_opt(post.display_date()),
             reading_time_minutes: post.reading_time_minutes,
             view_count: post.view_count,
             featured: post.featured,
-            created_at: post.created_at,
-            updated_at: post.updated_at,
+            created_at: rfc3339(post.created_at),
+            updated_at: rfc3339(post.updated_at),
         }
     }
 

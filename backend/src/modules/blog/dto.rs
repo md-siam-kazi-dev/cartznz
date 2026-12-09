@@ -3,6 +3,24 @@ use serde::{Deserialize, Serialize};
 
 use super::model::{BlogCategory, BlogPost, BlogSeo, BlogTag};
 
+/// Blog dates must serialize as RFC 3339 strings — the same helper the
+/// products and orders DTOs use. A raw `bson::DateTime` serializes as
+/// `{"$date": {"$numberLong": ...}}`, which the frontend receives as an
+/// object: `new Date(object)` is Invalid Date, which broke the live
+/// sitemap (HTTP 500 once the first post was published), put
+/// "Invalid Date" in the RSS pubDate, and "[object Object]" in the
+/// article's published/modified meta. The frontend types already
+/// declare these fields as ISO strings.
+pub(crate) fn rfc3339(dt: DateTime) -> String {
+    chrono::DateTime::from_timestamp_millis(dt.timestamp_millis())
+        .map(|c| c.to_rfc3339())
+        .unwrap_or_default()
+}
+
+pub(crate) fn rfc3339_opt(dt: Option<DateTime>) -> Option<String> {
+    dt.map(rfc3339)
+}
+
 // ---------------------------------------------------------------------------
 // Responses
 // ---------------------------------------------------------------------------
@@ -39,12 +57,12 @@ pub struct BlogPostSummary {
     pub categories: Vec<NamedRef>,
     pub tags: Vec<NamedRef>,
     pub status: String,
-    pub published_at: Option<DateTime>,
+    pub published_at: Option<String>,
     pub reading_time_minutes: i32,
     pub view_count: i64,
     pub featured: bool,
-    pub created_at: DateTime,
-    pub updated_at: DateTime,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 /// The full article view: summary fields plus the body, SEO,
@@ -78,14 +96,14 @@ pub struct BlogPostAdmin {
     pub tag_ids: Vec<String>,
     pub related_product_ids: Vec<String>,
     pub status: String,
-    pub published_at: Option<DateTime>,
-    pub scheduled_at: Option<DateTime>,
+    pub published_at: Option<String>,
+    pub scheduled_at: Option<String>,
     pub reading_time_minutes: i32,
     pub view_count: i64,
     pub featured: bool,
     pub seo: BlogSeo,
-    pub created_at: DateTime,
-    pub updated_at: DateTime,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 impl BlogPostAdmin {
@@ -103,14 +121,14 @@ impl BlogPostAdmin {
             tag_ids: ids(&post.tag_ids),
             related_product_ids: ids(&post.related_product_ids),
             status: post.status.clone(),
-            published_at: post.published_at,
-            scheduled_at: post.scheduled_at,
+            published_at: rfc3339_opt(post.published_at),
+            scheduled_at: rfc3339_opt(post.scheduled_at),
             reading_time_minutes: post.reading_time_minutes,
             view_count: post.view_count,
             featured: post.featured,
             seo: post.seo.clone(),
-            created_at: post.created_at,
-            updated_at: post.updated_at,
+            created_at: rfc3339(post.created_at),
+            updated_at: rfc3339(post.updated_at),
         }
     }
 }
@@ -253,4 +271,51 @@ pub struct AdminListQuery {
     pub limit: Option<i64>,
     pub status: Option<String>,
     pub q: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_post() -> BlogPost {
+        let at = DateTime::from_millis(1_796_754_718_320);
+        BlogPost {
+            id: None,
+            title: "Test".to_string(),
+            slug: "test".to_string(),
+            excerpt: String::new(),
+            content_html: String::new(),
+            content_text: String::new(),
+            featured_image: None,
+            author_id: ObjectId::new(),
+            author_name: "siam".to_string(),
+            category_ids: vec![],
+            tag_ids: vec![],
+            related_product_ids: vec![],
+            status: "published".to_string(),
+            published_at: Some(at),
+            scheduled_at: None,
+            reading_time_minutes: 8,
+            view_count: 0,
+            featured: false,
+            seo: BlogSeo::default(),
+            created_at: at,
+            updated_at: at,
+        }
+    }
+
+    /// Regression test: blog dates must serialize as RFC 3339 strings,
+    /// not BSON `{"$date": ...}` objects — the object form made the
+    /// live sitemap return 500, RSS show "Invalid Date", and article
+    /// meta show "[object Object]".
+    #[test]
+    fn blog_dates_serialize_as_rfc3339_strings() {
+        let json = serde_json::to_value(BlogPostAdmin::from_post(&sample_post()))
+            .expect("admin view serializes");
+        assert!(!json.to_string().contains("$date"), "no $date objects: {json}");
+        assert_eq!(json["publishedAt"], "2026-12-08T18:31:58.320+00:00");
+        assert_eq!(json["createdAt"], "2026-12-08T18:31:58.320+00:00");
+        assert_eq!(json["updatedAt"], "2026-12-08T18:31:58.320+00:00");
+        assert!(json["scheduledAt"].is_null());
+    }
 }
