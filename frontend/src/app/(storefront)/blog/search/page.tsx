@@ -4,7 +4,7 @@ import { Container } from "@/components/shared/container";
 import { BlogArchive } from "@/features/blog/components/blog-archive";
 
 export const metadata: Metadata = {
-  title: "Search articles | Cartznz Blog",
+  title: "Search articles — Blog",
   robots: { index: false, follow: true },
 };
 

@@ -16,9 +16,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const tag = await findTag(slug);
-  if (!tag) return { title: "Tag not found | Cartznz" };
+  if (!tag) return { title: "Tag not found" };
   return {
-    title: `#${tag.name} — Blog | Cartznz`,
+    title: `#${tag.name} — Blog`,
     description: `Articles tagged ${tag.name} on the Cartznz blog.`,
     alternates: { canonical: `/blog/tag/${slug}` },
   };

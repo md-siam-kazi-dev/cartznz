@@ -16,9 +16,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const category = await findCategory(slug);
-  if (!category) return { title: "Category not found | Cartznz" };
+  if (!category) return { title: "Category not found" };
   return {
-    title: `${category.name} — Blog | Cartznz`,
+    title: `${category.name} — Blog`,
     description: category.description || `Articles in ${category.name} on the Cartznz blog.`,
     alternates: { canonical: `/blog/category/${slug}` },
   };

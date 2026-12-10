@@ -8,7 +8,7 @@ import { formatBlogDate } from "@/features/blog/lib/render-article";
 import { blogService } from "@/services/blog.service";
 
 export const metadata: Metadata = {
-  title: "Article preview | Cartznz",
+  title: "Article preview",
   robots: { index: false, follow: false },
 };
 

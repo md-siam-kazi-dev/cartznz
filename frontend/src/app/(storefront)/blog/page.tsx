@@ -9,7 +9,7 @@ import type { BlogCategory, BlogPostSummary, BlogTag } from "@/types/blog";
 import type { Paginated } from "@/types/api";
 
 export const metadata: Metadata = {
-  title: "Blog — Guides, Tips & Insights | Cartznz",
+  title: "Blog — Guides, Tips & Insights",
   description:
     "Guides, tips and insights from Cartznz across many topics — trading, productivity, buying guides and more, written to help you learn and choose well.",
   alternates: { canonical: "/blog" },

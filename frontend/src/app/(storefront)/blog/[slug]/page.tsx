@@ -29,7 +29,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const post = await fetchPost(slug).catch(() => null);
-  if (!post) return { title: "Article not found | Cartznz" };
+  if (!post) return { title: "Article not found" };
 
   const title = post.seo.metaTitle || post.title;
   const description = post.seo.metaDescription || post.excerpt;
@@ -37,7 +37,7 @@ export async function generateMetadata({
   const ogImage = post.seo.ogImage || post.featuredImage || undefined;
 
   return {
-    title: `${title} | Cartznz`,
+    title,
     description,
     keywords: post.seo.focusKeyword ? [post.seo.focusKeyword] : undefined,
     alternates: { canonical },
