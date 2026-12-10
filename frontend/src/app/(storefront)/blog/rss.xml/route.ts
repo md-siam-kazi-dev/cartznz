@@ -48,7 +48,7 @@ export async function GET() {
     <title>Cartznz Blog</title>
     <link>${APP_URL}/blog</link>
     <atom:link href="${APP_URL}/blog/rss.xml" rel="self" type="application/rss+xml" />
-    <description>Buying guides, comparisons and tips from Cartznz.</description>
+    <description>Guides, tips and insights from Cartznz across many topics — trading, productivity, buying guides and more.</description>
     <language>en</language>
 ${entries}
   </channel>

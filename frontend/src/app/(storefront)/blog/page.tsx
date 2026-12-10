@@ -9,9 +9,9 @@ import type { BlogCategory, BlogPostSummary, BlogTag } from "@/types/blog";
 import type { Paginated } from "@/types/api";
 
 export const metadata: Metadata = {
-  title: "Blog — Buying Guides & Tips | Cartznz",
+  title: "Blog — Guides, Tips & Insights | Cartznz",
   description:
-    "Buying guides, comparisons and tips from Cartznz — learn before you buy, then shop the products the guides recommend.",
+    "Guides, tips and insights from Cartznz across many topics — trading, productivity, buying guides and more, written to help you learn and choose well.",
   alternates: { canonical: "/blog" },
 };
 
@@ -43,8 +43,9 @@ export default async function BlogHomePage() {
       <header className="mb-8 max-w-2xl">
         <h1 className="text-3xl font-bold tracking-tight">The Cartznz Blog</h1>
         <p className="mt-2 text-muted-foreground">
-          Buying guides, comparisons and practical tips — written to help you
-          choose well, with the products linked right inside each guide.
+          Guides, tips and insights across many topics — trading,
+          productivity, buying guides and more, written to help you learn
+          and choose well.
         </p>
         <form action="/blog/search" method="get" className="mt-4 flex gap-2" role="search">
           <input
