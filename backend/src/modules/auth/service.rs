@@ -38,6 +38,45 @@ pub struct AuthService {
     mailer: std::sync::Arc<dyn PasswordResetMailer>,
 }
 
+/// What presenting a refresh token means, given its record and (when it
+/// was already rotated) the record of its replacement.
+#[derive(Debug, PartialEq, Eq)]
+enum RefreshDecision {
+    /// Fresh token: rotate it and issue the next session.
+    Rotate,
+    /// Already rotated, but the replacement was never used: a parallel
+    /// refresh, or a rotation whose cookie never reached the browser.
+    /// Issue a sibling session in the same family.
+    Leeway,
+    /// Already rotated and the replacement has been used or revoked:
+    /// two parties hold tokens from this login. Revoke the family.
+    Theft,
+    /// Revoked without rotation (logout, password change). Revoke the
+    /// family and refuse.
+    Revoked,
+}
+
+fn refresh_decision(
+    record: &RefreshToken,
+    replacement: Option<&RefreshToken>,
+) -> RefreshDecision {
+    if record.replaced_by_token_id.is_some() {
+        return match replacement {
+            // Replacement still unused (or already cleaned up): the
+            // client plausibly never received it.
+            None => RefreshDecision::Leeway,
+            Some(r) if r.replaced_by_token_id.is_none() && r.revoked_at.is_none() => {
+                RefreshDecision::Leeway
+            }
+            Some(_) => RefreshDecision::Theft,
+        };
+    }
+    if record.revoked_at.is_some() {
+        return RefreshDecision::Revoked;
+    }
+    RefreshDecision::Rotate
+}
+
 impl AuthService {
     pub fn new(db: &mongodb::Database, config: std::sync::Arc<AppConfig>) -> Self {
         let mailer = DevLogMailer {
@@ -257,10 +296,22 @@ impl AuthService {
             .await?
             .ok_or(AppError::Unauthorized)?;
 
-        // Reuse detection: a token that was already rotated or revoked
-        // must never be presented again. If it is, treat it as theft and
-        // revoke the entire family.
-        if record.replaced_by_token_id.is_some() || record.revoked_at.is_some() {
+        // Reuse detection with leeway for legitimate replays. A rotated
+        // token can legitimately be presented again when two requests
+        // refresh in parallel (both hold the same cookie; the second
+        // arrives after rotation) or when the rotation happened during
+        // a Server Component render, where the frontend cannot write
+        // the new cookie back to the browser. In both cases the
+        // replacement token has never been used. Only when the
+        // replacement has itself been rotated or revoked do two
+        // parties hold live tokens — that is theft, and the whole
+        // family is revoked.
+        let replacement = match record.replaced_by_token_id {
+            Some(id) => self.auth_repo.find_refresh_by_id(id).await?,
+            None => None,
+        };
+        let decision = refresh_decision(&record, replacement.as_ref());
+        if matches!(decision, RefreshDecision::Theft | RefreshDecision::Revoked) {
             tracing::warn!(
                 "refresh token reuse detected for family {}; revoking family",
                 record.family_id
@@ -296,8 +347,13 @@ impl AuthService {
             .find_refresh_by_hash(&hash_token(&session.refresh_token))
             .await?
             .ok_or(AppError::Internal("new refresh record missing".into()))?;
-        if let Some(new_id) = new_record.id {
-            self.auth_repo.mark_rotated(old_id, new_id).await?;
+        // In the leeway path the presented token is already marked
+        // rotated; leave its replacement pointer untouched so a later
+        // replay is judged against the same replacement.
+        if decision == RefreshDecision::Rotate {
+            if let Some(new_id) = new_record.id {
+                self.auth_repo.mark_rotated(old_id, new_id).await?;
+            }
         }
         Ok(session)
     }
@@ -383,5 +439,86 @@ impl AuthService {
             .revoke_all_for_user_except(user_id, current_id)
             .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn token(replaced_by: Option<ObjectId>, revoked: bool) -> RefreshToken {
+        RefreshToken {
+            id: Some(ObjectId::new()),
+            user_id: ObjectId::new(),
+            token_hash: "hash".into(),
+            family_id: "family".into(),
+            expires_at: DateTime::now(),
+            revoked_at: revoked.then(DateTime::now),
+            replaced_by_token_id: replaced_by,
+            user_agent: None,
+            ip_address: None,
+            created_at: DateTime::now(),
+        }
+    }
+
+    #[test]
+    fn fresh_token_rotates() {
+        assert_eq!(
+            refresh_decision(&token(None, false), None),
+            RefreshDecision::Rotate
+        );
+    }
+
+    #[test]
+    fn rotated_with_unused_replacement_gets_leeway() {
+        // Parallel refresh / lost rotation cookie: the replacement was
+        // issued but never presented.
+        let replacement = token(None, false);
+        let presented = token(replacement.id, true);
+        assert_eq!(
+            refresh_decision(&presented, Some(&replacement)),
+            RefreshDecision::Leeway
+        );
+    }
+
+    #[test]
+    fn rotated_with_missing_replacement_gets_leeway() {
+        let presented = token(Some(ObjectId::new()), true);
+        assert_eq!(
+            refresh_decision(&presented, None),
+            RefreshDecision::Leeway
+        );
+    }
+
+    #[test]
+    fn rotated_with_used_replacement_is_theft() {
+        // The chain advanced past the replacement, yet the old token
+        // reappeared: two parties hold tokens from this login.
+        let replacement = token(Some(ObjectId::new()), true);
+        let presented = token(replacement.id, true);
+        assert_eq!(
+            refresh_decision(&presented, Some(&replacement)),
+            RefreshDecision::Theft
+        );
+    }
+
+    #[test]
+    fn rotated_with_revoked_replacement_is_theft() {
+        // E.g. logout revoked the replacement; replaying its
+        // predecessor must not resurrect the session.
+        let replacement = token(None, true);
+        let presented = token(replacement.id, true);
+        assert_eq!(
+            refresh_decision(&presented, Some(&replacement)),
+            RefreshDecision::Theft
+        );
+    }
+
+    #[test]
+    fn revoked_without_rotation_is_refused() {
+        assert_eq!(
+            refresh_decision(&token(None, true), None),
+            RefreshDecision::Revoked
+        );
     }
 }

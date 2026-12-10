@@ -38,6 +38,10 @@ impl AuthRepository {
             .await?)
     }
 
+    pub async fn find_refresh_by_id(&self, id: ObjectId) -> AppResult<Option<RefreshToken>> {
+        Ok(self.refresh_tokens.find_one(doc! { "_id": id }).await?)
+    }
+
     /// Mark a token rotated: it has been replaced by `replacement_id`.
     pub async fn mark_rotated(&self, id: ObjectId, replacement_id: ObjectId) -> AppResult<()> {
         self.refresh_tokens
