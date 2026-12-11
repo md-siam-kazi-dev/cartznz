@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 import Link from "next/link";
 import { Heart, ShoppingCart, Trash2 } from "lucide-react";
@@ -72,13 +73,15 @@ export default function WishlistPage() {
               >
                 <Link href={`/products/${product.slug}`} className="relative block">
                   {primary ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={primary.url}
-                      alt={primary.alt}
-                      className="aspect-square w-full object-cover"
-                      loading="lazy"
-                    />
+                    <span className="relative block aspect-square w-full">
+                      <Image
+                        src={primary.url}
+                        alt={primary.alt}
+                        fill
+                        sizes="(max-width: 767px) 50vw, 25vw"
+                        className="object-cover"
+                      />
+                    </span>
                   ) : (
                     <div className="flex aspect-square w-full items-center justify-center bg-muted text-sm text-muted-foreground">
                       No image

@@ -22,14 +22,22 @@ export function Reveal({
   children,
   delay = 0,
   className,
+  immediate = false,
 }: {
   children: ReactNode;
   delay?: number;
   className?: string;
+  /**
+   * Above-the-fold content: animate with a CSS keyframe on parse
+   * instead of waiting for hydration + IntersectionObserver, so the
+   * LCP element is never held invisible by JavaScript.
+   */
+  immediate?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (immediate) return;
     const el = ref.current;
     if (!el) return;
     const io = new IntersectionObserver(
@@ -45,7 +53,18 @@ export function Reveal({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [immediate]);
+
+  if (immediate) {
+    return (
+      <div
+        className={cn("reveal-immediate", className)}
+        style={delay ? { animationDelay: `${delay}s` } : undefined}
+      >
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div

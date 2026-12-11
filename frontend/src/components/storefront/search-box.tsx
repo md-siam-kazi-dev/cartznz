@@ -1,17 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/** Header search: navigates to the listing page with `?q=` set.
- *  Visibility/width are the caller's job (desktop row vs mobile row). */
+/**
+ * Header search: navigates to the listing page with `?q=` set.
+ * Visibility/width are the caller's job (desktop row vs mobile row).
+ *
+ * The initial value is read from the URL after mount instead of
+ * useSearchParams: that hook forces a Suspense/CSR bailout for the
+ * whole header on static pages, while the search box itself can
+ * server-render identically everywhere.
+ */
 export function SearchBox({ className }: { className?: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [value, setValue] = useState(searchParams.get("q") ?? "");
+  const urlQuery = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("q") ?? "",
+    () => "",
+  );
+  const [edited, setEdited] = useState<string | null>(null);
+  const value = edited ?? urlQuery;
+  const setValue = setEdited;
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();

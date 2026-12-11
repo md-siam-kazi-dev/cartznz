@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Heart, Menu, ShoppingCart, X } from "lucide-react";
@@ -101,9 +101,7 @@ export function Header() {
           >
             Blog
           </Link>
-          <Suspense fallback={null}>
-            <SearchBox className="hidden max-w-md md:block" />
-          </Suspense>
+          <SearchBox className="hidden max-w-md md:block" />
           <nav className="ml-auto flex shrink-0 items-center gap-3 sm:gap-4">
             {/* Account actions: desktop only — mobile uses the menu. */}
             <div className="hidden items-center gap-4 md:flex">
@@ -154,9 +152,7 @@ export function Header() {
 
         {/* Mobile search: its own row, always visible. */}
         <div className="pb-3 md:hidden">
-          <Suspense fallback={null}>
-            <SearchBox />
-          </Suspense>
+          <SearchBox />
         </div>
 
         {/* Mobile menu panel. */}

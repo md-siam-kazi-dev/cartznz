@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 import { formatBlogDate } from "@/features/blog/lib/render-article";
@@ -18,13 +19,15 @@ export function ArticleCard({ post }: { post: BlogPostSummary }) {
         aria-label={`Read: ${post.title}`}
       >
         {post.featuredImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={post.featuredImage}
-            alt=""
-            loading="lazy"
-            className="aspect-[16/9] w-full object-cover"
-          />
+          <span className="relative block aspect-[16/9] w-full">
+            <Image
+              src={post.featuredImage}
+              alt=""
+              fill
+              sizes="(max-width: 767px) 100vw, (max-width: 1279px) 50vw, 33vw"
+              className="object-cover"
+            />
+          </span>
         ) : (
           <div className="flex aspect-[16/9] w-full items-center justify-center bg-muted text-3xl font-bold text-muted-foreground">
             {post.title.charAt(0)}

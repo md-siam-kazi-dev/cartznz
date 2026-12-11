@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { CreditCard, Globe2, RotateCcw, ShieldCheck } from "lucide-react";
 
@@ -116,13 +117,15 @@ async function CatalogSections() {
                     className="flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-5 hover:bg-accent"
                   >
                     {category.image && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={category.image}
-                        alt={category.name}
-                        className="aspect-video w-full rounded-lg object-cover"
-                        loading="lazy"
-                      />
+                      <span className="relative block aspect-video w-full overflow-hidden rounded-lg">
+                        <Image
+                          src={category.image}
+                          alt={category.name}
+                          fill
+                          sizes="(max-width: 767px) 50vw, 25vw"
+                          className="object-cover"
+                        />
+                      </span>
                     )}
                     <span className="font-medium">{category.name}</span>
                     {category.description && (
@@ -186,18 +189,18 @@ export default function Home() {
         {/* Hero — DESIGN.md section 7.3 */}
         <section className="border-b border-border">
           <Container className="flex flex-col items-start gap-6 py-20 sm:py-28">
-            <Reveal>
+            <Reveal immediate>
               <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
                 Discover products worth shopping for.
               </h1>
             </Reveal>
-            <Reveal delay={0.08}>
+            <Reveal immediate delay={0.08}>
               <p className="max-w-xl text-lg text-muted-foreground">
                 Explore our latest collection — clear prices in USD, secure
                 Stripe checkout, and delivery wherever you are.
               </p>
             </Reveal>
-            <Reveal delay={0.16}>
+            <Reveal immediate delay={0.16}>
               <div className="flex flex-wrap gap-3">
                 <Button asChild size="lg">
                   <Link href="/products">Shop now</Link>

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 import { formatUsd } from "@/lib/utils";
@@ -21,11 +22,11 @@ export function ProductRail({ products }: { products: BlogRelatedProduct[] }) {
             className="group flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-shadow hover:shadow-md"
           >
             {product.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 src={product.image}
                 alt=""
-                loading="lazy"
+                width={64}
+                height={64}
                 className="h-16 w-16 shrink-0 rounded-lg object-cover"
               />
             ) : (

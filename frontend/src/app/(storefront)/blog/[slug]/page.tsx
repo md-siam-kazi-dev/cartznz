@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -146,12 +147,16 @@ export default async function BlogArticlePage({
         </p>
 
         {post.featuredImage && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={post.featuredImage}
-            alt={post.title}
-            className="mt-6 aspect-[16/9] w-full rounded-2xl object-cover"
-          />
+          <span className="relative mt-6 block aspect-[16/9] w-full overflow-hidden rounded-2xl">
+            <Image
+              src={post.featuredImage}
+              alt={post.title}
+              fill
+              priority
+              sizes="(max-width: 767px) 100vw, 768px"
+              className="object-cover"
+            />
+          </span>
         )}
 
         <div className="mt-8">

@@ -1,9 +1,16 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
-import { Toaster } from "sonner";
+
+// Toasts are interaction feedback, never first paint: load the
+// toaster after hydration instead of shipping it in the shell.
+const Toaster = dynamic(
+  () => import("sonner").then((m) => m.Toaster),
+  { ssr: false },
+);
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(

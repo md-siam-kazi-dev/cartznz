@@ -29,6 +29,13 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "16mb",
     },
   },
+  images: {
+    // Catalog/blog image URLs come from data (ImgBB uploads, CJ
+    // supplier CDN, placeholder hosts), so any HTTPS host is allowed
+    // and Next/Vercel serves resized AVIF/WebP variants.
+    remotePatterns: [{ protocol: "https", hostname: "**" }],
+    formats: ["image/avif", "image/webp"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,

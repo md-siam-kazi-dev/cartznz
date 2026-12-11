@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { Heart, ShoppingCart } from "lucide-react";
 
@@ -46,15 +47,15 @@ export function ProductCard({ product }: { product: Product }) {
       <div className="relative">
         <Link href={`/products/${product.slug}`} className="block">
           {primary ? (
-            // Plain img: image hosts come from the catalog data (storage
-            // provider URLs), so next/image remote patterns don't apply.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={primary.url}
-              alt={primary.alt}
-              className="aspect-square w-full object-cover"
-              loading="lazy"
-            />
+            <span className="relative block aspect-square w-full">
+              <Image
+                src={primary.url}
+                alt={primary.alt}
+                fill
+                sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 25vw"
+                className="object-cover"
+              />
+            </span>
           ) : (
             <div className="flex aspect-square w-full items-center justify-center bg-muted text-sm text-muted-foreground">
               No image

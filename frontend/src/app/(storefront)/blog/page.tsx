@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 
 import { Container } from "@/components/shared/container";
@@ -98,13 +99,19 @@ export default async function BlogHomePage() {
       {hero && (
         <section aria-label="Featured article" className="mb-12">
           <article className="group grid overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-2">
-            <Link href={`/blog/${hero.slug}`} className="block">
+            <Link
+              href={`/blog/${hero.slug}`}
+              className="relative block min-h-56"
+              aria-label={`Read: ${hero.title}`}
+            >
               {hero.featuredImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Image
                   src={hero.featuredImage}
                   alt=""
-                  className="h-full w-full object-cover"
+                  fill
+                  priority
+                  sizes="(max-width: 767px) 100vw, 50vw"
+                  className="object-cover"
                 />
               ) : (
                 <div className="flex h-full min-h-56 items-center justify-center bg-muted text-5xl font-bold text-muted-foreground">

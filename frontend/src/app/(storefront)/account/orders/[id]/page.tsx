@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, use } from "react";
+import Image from "next/image";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -104,10 +105,11 @@ function OrderDetailInner({
               {order.items.map((item, index) => (
                 <div key={index} className="flex gap-4 p-4">
                   {item.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={item.image}
                       alt={item.name}
+                      width={64}
+                      height={64}
                       className="h-16 w-16 rounded-lg object-cover"
                     />
                   ) : (

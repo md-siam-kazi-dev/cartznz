@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -97,10 +98,11 @@ export default function CartPage() {
             {cart.items.map((item) => (
               <div key={item.key} className="flex gap-4 p-4">
                 {item.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={item.image}
                     alt={item.name}
+                    width={80}
+                    height={80}
                     className="h-20 w-20 shrink-0 rounded-lg object-cover"
                   />
                 ) : (

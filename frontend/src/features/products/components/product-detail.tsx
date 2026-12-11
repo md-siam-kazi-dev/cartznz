@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import { Heart, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 
@@ -80,12 +81,16 @@ export function ProductDetail({ product }: { product: Product }) {
       {/* Gallery */}
       <div className="flex flex-col gap-3">
         {main ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={main.url}
-            alt={main.alt}
-            className="aspect-square w-full rounded-xl border border-border object-cover"
-          />
+          <span className="relative block aspect-square w-full overflow-hidden rounded-xl border border-border">
+            <Image
+              src={main.url}
+              alt={main.alt}
+              fill
+              priority
+              sizes="(max-width: 1023px) 100vw, 50vw"
+              className="object-cover"
+            />
+          </span>
         ) : (
           <div className="flex aspect-square w-full items-center justify-center rounded-xl border border-border bg-muted text-muted-foreground">
             No image
@@ -106,12 +111,12 @@ export function ProductDetail({ product }: { product: Product }) {
                     : "border-transparent opacity-70 hover:opacity-100",
                 )}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Image
                   src={image.url}
                   alt={image.alt}
+                  width={64}
+                  height={64}
                   className="h-16 w-16 object-cover"
-                  loading="lazy"
                 />
               </button>
             ))}
