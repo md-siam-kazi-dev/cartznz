@@ -5,7 +5,11 @@ import Link from "next/link";
 import { Container } from "@/components/shared/container";
 import { LoadMoreArticles } from "@/features/blog/components/load-more";
 import { formatBlogDate } from "@/features/blog/lib/render-article";
-import { blogService } from "@/services/blog.service";
+import {
+  getBlogCategories,
+  getBlogPosts,
+  getBlogTags,
+} from "@/server/public-data";
 import type { BlogCategory, BlogPostSummary, BlogTag } from "@/types/blog";
 import type { Paginated } from "@/types/api";
 
@@ -27,13 +31,13 @@ const PAGE_SIZE = 9;
 
 async function fetchBlogHome() {
   const [featured, latest, popular, categories, tags] = await Promise.all([
-    blogService.list({ featured: true, limit: 1 }).catch(() => null),
-    blogService
-      .list({ limit: PAGE_SIZE })
-      .catch(() => null) as Promise<Paginated<BlogPostSummary> | null>,
-    blogService.list({ sort: "popular", limit: 5 }).catch(() => null),
-    blogService.categories().catch(() => [] as BlogCategory[]),
-    blogService.tags().catch(() => [] as BlogTag[]),
+    getBlogPosts({ featured: true, limit: 1 }).catch(() => null),
+    getBlogPosts({ limit: PAGE_SIZE }).catch(
+      () => null,
+    ) as Promise<Paginated<BlogPostSummary> | null>,
+    getBlogPosts({ sort: "popular", limit: 5 }).catch(() => null),
+    getBlogCategories().catch(() => [] as BlogCategory[]),
+    getBlogTags().catch(() => [] as BlogTag[]),
   ]);
   return { featured, latest, popular, categories, tags };
 }

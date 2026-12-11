@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CreditCard, Globe2, RotateCcw, ShieldCheck } from "lucide-react";
@@ -7,16 +6,18 @@ import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Reveal } from "@/components/shared/reveal";
 import { Button } from "@/components/ui/button";
-import { HomeCatalogSkeleton } from "@/components/skeletons/product-skeletons";
 import { ProductGrid } from "@/features/products/components/product-grid";
-import { categoryService } from "@/services/category.service";
-import { productService } from "@/services/product.service";
+import {
+  getBestSellingProducts,
+  getCategories,
+  getFeaturedProducts,
+  getProductList,
+} from "@/server/public-data";
 import type { Category, Product } from "@/types/product";
 
-// Catalog data comes from the API at request time; nothing is baked in
-// at build time and no product data is hardcoded anywhere on this page.
-// The data sections live in <CatalogSections> behind a Suspense
-// boundary (Next 16 Cache Components pattern for uncached data).
+// Catalog data comes from the API through the cached public-data
+// layer (revalidates about once a minute); no product data is
+// hardcoded anywhere on this page.
 
 /** Fetch a section's data, returning null when the API is unreachable. */
 async function tryFetch<T>(fn: () => Promise<T>): Promise<T | null> {
@@ -75,10 +76,10 @@ function ProductSection({
 
 async function CatalogSections() {
   const [categories, featured, newest, bestSelling] = await Promise.all([
-    tryFetch(() => categoryService.list()),
-    tryFetch(() => productService.featured()),
-    tryFetch(() => productService.list({ sort: "newest", limit: 8 })),
-    tryFetch(() => productService.bestSelling()),
+    tryFetch(() => getCategories()),
+    tryFetch(() => getFeaturedProducts()),
+    tryFetch(() => getProductList({ sort: "newest", limit: 8 })),
+    tryFetch(() => getBestSellingProducts()),
   ]);
   const topCategories: Category[] = (categories ?? []).filter(
     (c) => c.parent_id === null,
@@ -213,9 +214,7 @@ export default function Home() {
           </Container>
         </section>
 
-        <Suspense fallback={<HomeCatalogSkeleton />}>
-          <CatalogSections />
-        </Suspense>
+        <CatalogSections />
 
         {/* Trust section */}
         <section className="border-t border-border py-14">

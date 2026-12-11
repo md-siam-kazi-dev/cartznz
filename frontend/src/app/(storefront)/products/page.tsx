@@ -1,17 +1,14 @@
-import { Suspense } from "react";
 import Link from "next/link";
 
 import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
-import { ProductsListingSkeleton } from "@/components/skeletons/product-skeletons";
 import { Button } from "@/components/ui/button";
 import {
   ProductFilters,
   type FilterValues,
 } from "@/features/products/components/product-filters";
 import { ProductGrid } from "@/features/products/components/product-grid";
-import { categoryService } from "@/services/category.service";
-import { productService } from "@/services/product.service";
+import { getCategories, getProductList } from "@/server/public-data";
 import type { ProductListParams, ProductSort } from "@/types/product";
 
 export const metadata = {
@@ -52,15 +49,7 @@ export default function ProductsPage({
   return (
     <>
       <main className="flex flex-1 flex-col">
-        <Suspense
-          fallback={
-            <Container className="py-8">
-              <ProductsListingSkeleton />
-            </Container>
-          }
-        >
-          <ListingContent searchParams={searchParams} />
-        </Suspense>
+        <ListingContent searchParams={searchParams} />
       </main>
     </>
   );
@@ -109,12 +98,12 @@ async function ListingContent({
     sort: query.sort,
   };
 
-  let result: Awaited<ReturnType<typeof productService.list>> | null = null;
-  let categories: Awaited<ReturnType<typeof categoryService.list>> = [];
+  let result: Awaited<ReturnType<typeof getProductList>> | null = null;
+  let categories: Awaited<ReturnType<typeof getCategories>> = [];
   try {
     [result, categories] = await Promise.all([
-      productService.list(query),
-      categoryService.list().catch(() => []),
+      getProductList({ ...query }),
+      getCategories().catch(() => []),
     ]);
   } catch {
     result = null;
