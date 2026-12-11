@@ -150,13 +150,13 @@ p {
 
 /* Above-the-fold reveal: keyframe animation runs at parse time,
    no JavaScript involved, so LCP is never gated on hydration. */
+/* Transform only, no fade: the hero heading is the LCP element and
+   an opacity ramp delays its recorded paint. */
 @keyframes reveal-rise {
   from {
-    opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(10px);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
@@ -168,5 +168,15 @@ p {
 @media (prefers-reduced-motion: reduce) {
   .reveal-immediate {
     animation: none;
+  }
+}
+
+/* Without JavaScript the scroll-reveal must not hide content
+   (replaces a <noscript> style, whose children browsers parse as
+   text when scripting is on — a hydration-mismatch risk). */
+@media (scripting: none) {
+  .reveal {
+    opacity: 1;
+    transform: none;
   }
 }
