@@ -50,7 +50,7 @@ export function ProductCard({ product }: { product: Product }) {
             <span className="relative block aspect-square w-full">
               <Image
                 src={primary.url}
-                alt={primary.alt}
+                alt={primary.alt || product.name}
                 fill
                 sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 25vw"
                 className="object-cover"

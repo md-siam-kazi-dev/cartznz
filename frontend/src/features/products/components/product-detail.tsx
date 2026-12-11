@@ -84,7 +84,7 @@ export function ProductDetail({ product }: { product: Product }) {
           <span className="relative block aspect-square w-full overflow-hidden rounded-xl border border-border">
             <Image
               src={main.url}
-              alt={main.alt}
+              alt={main.alt || product.name}
               fill
               priority
               sizes="(max-width: 1023px) 100vw, 50vw"
@@ -113,7 +113,7 @@ export function ProductDetail({ product }: { product: Product }) {
               >
                 <Image
                   src={image.url}
-                  alt={image.alt}
+                  alt={image.alt || product.name}
                   width={64}
                   height={64}
                   className="h-16 w-16 object-cover"

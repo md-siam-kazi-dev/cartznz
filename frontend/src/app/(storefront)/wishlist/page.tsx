@@ -76,7 +76,7 @@ export default function WishlistPage() {
                     <span className="relative block aspect-square w-full">
                       <Image
                         src={primary.url}
-                        alt={primary.alt}
+                        alt={primary.alt || product.name}
                         fill
                         sizes="(max-width: 767px) 50vw, 25vw"
                         className="object-cover"

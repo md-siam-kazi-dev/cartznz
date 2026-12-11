@@ -40,7 +40,6 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 2678400,
   },
   cacheComponents: true,
-  partialPrefetching: true,
   reactCompiler: true,
   turbopack: {
     rules: {
