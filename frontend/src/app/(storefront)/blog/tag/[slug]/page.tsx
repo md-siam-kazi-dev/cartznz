@@ -21,6 +21,12 @@ export async function generateMetadata({
     title: `#${tag.name} — Blog`,
     description: `Articles tagged ${tag.name} on the Cartznz blog.`,
     alternates: { canonical: `/blog/tag/${slug}` },
+    // Tag archives are thin listings that duplicate the articles
+    // themselves; left indexable they can outrank the article they
+    // list (seen live: the Daily Planning tag page took the Time
+    // Management query). Keep them crawlable for link flow, but out
+    // of the index so the article is the result.
+    robots: { index: false, follow: true },
   };
 }
 

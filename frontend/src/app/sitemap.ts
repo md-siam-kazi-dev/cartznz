@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { APP_URL } from "@/constants";
 import { backend } from "@/server/backend";
 import type { Paginated } from "@/types/api";
-import type { BlogCategory, BlogPostSummary, BlogTag } from "@/types/blog";
+import type { BlogCategory, BlogPostSummary } from "@/types/blog";
 import type { Category, Product } from "@/types/product";
 
 /**
@@ -68,13 +68,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${APP_URL}/blog`, changeFrequency: "daily", priority: 0.8 },
   ];
 
-  const [products, categories, blogPosts, blogCategories, blogTags] =
+  const [products, categories, blogPosts, blogCategories] =
     await Promise.all([
       fetchProducts(),
       fetchJson<Category[]>("/categories"),
       fetchBlogPosts(),
       fetchJson<BlogCategory[]>("/blog/categories"),
-      fetchJson<BlogTag[]>("/blog/tags"),
     ]);
 
   const productRoutes: MetadataRoute.Sitemap = products.map((product) => ({
@@ -111,20 +110,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.5,
     }));
-  const blogTagRoutes: MetadataRoute.Sitemap = (blogTags ?? [])
-    .filter((tag) => tag.postCount > 0)
-    .map((tag) => ({
-      url: `${APP_URL}/blog/tag/${tag.slug}`,
-      changeFrequency: "weekly",
-      priority: 0.4,
-    }));
-
+  // Tag archives are noindex (see blog/tag/[slug]) and stay out of
+  // the sitemap so they cannot compete with the articles they list.
   return [
     ...staticRoutes,
     ...categoryRoutes,
     ...productRoutes,
     ...blogPostRoutes,
     ...blogCategoryRoutes,
-    ...blogTagRoutes,
   ];
 }
