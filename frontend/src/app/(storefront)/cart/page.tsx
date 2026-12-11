@@ -79,6 +79,9 @@ export default function CartPage() {
     <Container as="main" className="py-10">
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">Shopping cart</h1>
 
+      {/* Reserve the skeleton's height so the empty/items swap
+          never shifts the footer (CLS). */}
+      <div className="flex min-h-[42rem] flex-col lg:min-h-[21rem] [&>*]:flex-1">
       {cart.isLoading ? (
         <CartSkeleton />
       ) : cart.items.length === 0 ? (
@@ -270,6 +273,7 @@ export default function CartPage() {
           </aside>
         </div>
       )}
+      </div>
     </Container>
   );
 }
