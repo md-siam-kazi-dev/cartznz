@@ -16,7 +16,11 @@ export function RatingStars({
   const half = average - full >= 0.5;
   return (
     <span className={cn("inline-flex max-w-full items-center gap-1.5", className)}>
-      <span className="inline-flex shrink-0 items-center" aria-label={`Rated ${average} out of 5`}>
+      <span
+        className="inline-flex shrink-0 items-center"
+        role="img"
+        aria-label={`Rated ${average} out of 5`}
+      >
         {Array.from({ length: 5 }, (_, i) => {
           if (i < full) {
             return (

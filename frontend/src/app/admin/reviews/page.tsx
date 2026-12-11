@@ -27,6 +27,7 @@ function Stars({ rating }: { rating: number }) {
   return (
     <span
       className="inline-flex items-center gap-0.5"
+      role="img"
       aria-label={`Rated ${rating} out of 5`}
     >
       {[1, 2, 3, 4, 5].map((star) => (

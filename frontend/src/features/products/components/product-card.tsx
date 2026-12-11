@@ -41,27 +41,31 @@ export function ProductCard({ product }: { product: Product }) {
 
   return (
     <div className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
-      <Link href={`/products/${product.slug}`} className="relative block">
-        {primary ? (
-          // Plain img: image hosts come from the catalog data (storage
-          // provider URLs), so next/image remote patterns don't apply.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={primary.url}
-            alt={primary.alt}
-            className="aspect-square w-full object-cover"
-            loading="lazy"
-          />
-        ) : (
-          <div className="flex aspect-square w-full items-center justify-center bg-muted text-sm text-muted-foreground">
-            No image
-          </div>
-        )}
-        {discount != null && (
-          <span className="absolute left-2 top-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">
-            -{discount}%
-          </span>
-        )}
+      {/* The wishlist button sits outside the image link: a <button>
+          inside an <a> is invalid HTML and breaks hydration. */}
+      <div className="relative">
+        <Link href={`/products/${product.slug}`} className="block">
+          {primary ? (
+            // Plain img: image hosts come from the catalog data (storage
+            // provider URLs), so next/image remote patterns don't apply.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={primary.url}
+              alt={primary.alt}
+              className="aspect-square w-full object-cover"
+              loading="lazy"
+            />
+          ) : (
+            <div className="flex aspect-square w-full items-center justify-center bg-muted text-sm text-muted-foreground">
+              No image
+            </div>
+          )}
+          {discount != null && (
+            <span className="absolute left-2 top-2 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">
+              -{discount}%
+            </span>
+          )}
+        </Link>
         <button
           type="button"
           onClick={() => void wishlist.toggle(product.id, product.name)}
@@ -72,7 +76,7 @@ export function ProductCard({ product }: { product: Product }) {
             className={cn("h-4 w-4", wished && "fill-destructive text-destructive")}
           />
         </button>
-      </Link>
+      </div>
       <div className="flex flex-1 flex-col gap-1.5 p-3 sm:gap-2 sm:p-4">
         <Link
           href={`/products/${product.slug}`}
