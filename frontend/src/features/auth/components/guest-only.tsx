@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { meAction } from "@/actions/auth";
@@ -11,18 +11,12 @@ import { meAction } from "@/actions/auth";
  *
  * The check is session-validated (meAction asks the backend), not
  * just cookie presence, so a stale cookie never traps a signed-out
- * visitor away from the login form. Wrapped in Suspense like the
- * admin gate: reading the session is runtime data.
+ * visitor away from the login form. Pages using this opt into
+ * per-request rendering with connection() so the form is in the
+ * first HTML instead of streaming in behind a Suspense hole
+ * (which caused a hydration mismatch + layout shift).
  */
-export function GuestOnly({ children }: { children: ReactNode }) {
-  return (
-    <Suspense fallback={null}>
-      <GuestGate>{children}</GuestGate>
-    </Suspense>
-  );
-}
-
-async function GuestGate({ children }: { children: ReactNode }) {
+export async function GuestOnly({ children }: { children: ReactNode }) {
   const result = await meAction();
   if (result.ok) {
     redirect("/");

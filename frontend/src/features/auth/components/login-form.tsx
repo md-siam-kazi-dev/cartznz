@@ -1,7 +1,8 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,7 +30,14 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
 
 export function LoginForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  // Read ?error= / ?next= after mount instead of useSearchParams,
+  // which forces a Suspense/CSR bailout for the whole form.
+  const search = useSyncExternalStore(
+    () => () => {},
+    () => window.location.search,
+    () => "",
+  );
+  const searchParams = new URLSearchParams(search);
   // Only honor same-site relative return paths.
   const googleError = GOOGLE_ERROR_MESSAGES[searchParams.get("error") ?? ""];
   const nextParam = searchParams.get("next");
