@@ -296,6 +296,29 @@ export async function backendRawRequest(
   return fetchWithRefresh(path, {});
 }
 
+/**
+ * Anonymous GET for public data (catalog, blog): no cookie read, so
+ * it is safe inside "use cache" functions and build-time prerender.
+ * Public endpoints return the same payload signed in or out.
+ */
+export async function backendPublicGet<T>(path: string): Promise<T> {
+  const response = await rawFetch(path, {}, "");
+  const body = (await response.json().catch(() => null)) as
+    | ApiSuccess<T>
+    | ApiErrorBody
+    | null;
+  if (!response.ok || !body || body.success !== true) {
+    const errBody = body && body.success === false ? body : null;
+    throw new BackendError(
+      response.status,
+      errBody?.message ?? `Request failed with status ${response.status}`,
+      errBody?.error.code,
+      errBody?.error.details,
+    );
+  }
+  return body.data;
+}
+
 export const backend = {
   get: <T>(path: string) => backendRequest<T>(path),
   post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
