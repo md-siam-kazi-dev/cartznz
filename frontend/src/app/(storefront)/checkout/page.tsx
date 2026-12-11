@@ -105,7 +105,7 @@ export default function CheckoutPage() {
 
   if (!created && cart.items.length === 0 && !cart.isLoading) {
     return (
-      <Container className="py-10">
+      <Container as="main" className="py-10">
         <h1 className="mb-6 text-3xl font-semibold tracking-tight">Checkout</h1>
         <EmptyState
           title="Nothing to check out"
@@ -121,7 +121,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <Container className="py-10">
+    <Container as="main" className="py-10">
       <h1 className="mb-6 flex items-center gap-2 text-3xl font-semibold tracking-tight">
         <Lock className="h-6 w-6" /> Checkout
       </h1>

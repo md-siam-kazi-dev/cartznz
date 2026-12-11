@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useRef, type ReactNode } from "react";
+
+import { cn } from "@/lib/utils";
 
 /**
  * Scroll-reveal wrapper: content fades in and rises a short distance
@@ -9,8 +10,13 @@ import { motion } from "framer-motion";
  * restrained — a 14px rise over 0.55s on an ease-out curve, no
  * bounce, no scale tricks — so the store still feels like a store,
  * not a landing-page template. `delay` staggers siblings (grids pass
- * a small per-index delay). MotionConfig reducedMotion="user" (set
- * in Providers) turns the movement off for visitors who ask for it.
+ * a small per-index delay).
+ *
+ * CSS-driven (classes in globals.css) instead of framer-motion:
+ * the server and client render identical markup, prefers-reduced-
+ * motion is handled by a media query, and the homepage no longer
+ * ships an animation library for a fade. A <noscript> override in
+ * the root layout keeps content visible without JavaScript.
  */
 export function Reveal({
   children,
@@ -21,15 +27,33 @@ export function Reveal({
   delay?: number;
   className?: string;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            el.classList.add("reveal-in");
+            io.disconnect();
+          }
+        }
+      },
+      { rootMargin: "-40px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
+    <div
+      ref={ref}
+      className={cn("reveal", className)}
+      style={delay ? { transitionDelay: `${delay}s` } : undefined}
     >
       {children}
-    </motion.div>
+    </div>
   );
 }

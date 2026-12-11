@@ -21,7 +21,7 @@ const NAV = [
  *  UX-gated by src/proxy.ts; the backend enforces auth on every API. */
 export default function AccountLayout({ children }: { children: ReactNode }) {
   return (
-    <Container className="py-10">
+    <Container as="main" className="py-10">
       <div className="grid gap-8 md:grid-cols-[220px_1fr]">
         <aside className="flex flex-col gap-1">
           <h1 className="mb-3 text-xl font-semibold tracking-tight">My account</h1>

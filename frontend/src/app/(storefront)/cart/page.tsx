@@ -75,13 +75,14 @@ export default function CartPage() {
   }
 
   return (
-    <Container className="py-10">
+    <Container as="main" className="py-10">
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">Shopping cart</h1>
 
       {cart.isLoading ? (
         <CartSkeleton />
       ) : cart.items.length === 0 ? (
         <EmptyState
+          headingLevel={2}
           title="Your cart is empty"
           description="Browse the catalog and add something you like."
           action={

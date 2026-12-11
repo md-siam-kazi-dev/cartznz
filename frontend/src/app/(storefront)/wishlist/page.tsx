@@ -34,7 +34,7 @@ export default function WishlistPage() {
   }
 
   return (
-    <Container className="py-10">
+    <Container as="main" className="py-10">
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">Wishlist</h1>
 
       {userLoading || wishlist.isLoading ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Heart, Menu, ShoppingCart, X } from "lucide-react";
@@ -25,7 +25,17 @@ import { useCart } from "@/hooks/use-cart";
  * it into 360px and wrapped over itself.)
  */
 export function Header() {
-  const { count } = useCart();
+  // Auth/cart state comes from client queries and persisted storage;
+  // render the neutral placeholder until mounted so the first client
+  // render always matches the server HTML (no hydration mismatch
+  // when a query resolves before hydration finishes).
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const { count: cartCount } = useCart();
+  const count = mounted ? cartCount : 0;
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: user, isLoading } = useCurrentUser();
@@ -97,7 +107,7 @@ export function Header() {
           <nav className="ml-auto flex shrink-0 items-center gap-3 sm:gap-4">
             {/* Account actions: desktop only — mobile uses the menu. */}
             <div className="hidden items-center gap-4 md:flex">
-              {isLoading ? (
+              {!mounted || isLoading ? (
                 <>
                   {/* Quiet placeholder while the session resolves, so
                       the header does not shift when the user arrives. */}

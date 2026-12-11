@@ -12,7 +12,11 @@ import type { BlogPostSummary } from "@/types/blog";
 export function ArticleCard({ post }: { post: BlogPostSummary }) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card transition-shadow hover:shadow-md">
-      <Link href={`/blog/${post.slug}`} className="block">
+      <Link
+        href={`/blog/${post.slug}`}
+        className="block"
+        aria-label={`Read: ${post.title}`}
+      >
         {post.featuredImage ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
