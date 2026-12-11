@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { connection } from "next/server";
 
 import { RegisterForm } from "@/features/auth/components/register-form";
 import { GuestOnly } from "@/features/auth/components/guest-only";
@@ -9,8 +8,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function RegisterPage() {
-  await connection();
+export default function RegisterPage() {
   return (
     <GuestOnly>
       <div className="flex flex-col items-center gap-2 text-center">
