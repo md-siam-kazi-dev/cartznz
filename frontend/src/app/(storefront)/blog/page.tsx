@@ -13,6 +13,13 @@ export const metadata: Metadata = {
   description:
     "Guides, tips and insights from Cartznz across many topics — trading, productivity, buying guides and more, written to help you learn and choose well.",
   alternates: { canonical: "/blog" },
+  openGraph: {
+    title: "Blog — Guides, Tips & Insights | Cartznz",
+    description:
+      "Guides, tips and insights from Cartznz across many topics — trading, productivity, buying guides and more.",
+    url: "/blog",
+    type: "website",
+  },
 };
 
 const PAGE_SIZE = 9;
