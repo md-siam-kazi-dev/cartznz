@@ -47,9 +47,12 @@ function dollarsToCents(dollars: string): string | undefined {
 export function ProductFilters({
   categories,
   current,
+  onApply,
 }: {
   categories: Category[];
   current: FilterValues;
+  /** When set, filters apply in place instead of navigating. */
+  onApply?: (values: FilterValues) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -77,7 +80,11 @@ export function ProductFilters({
     if (featured) params.set("featured", "true");
     if (sort && sort !== "recommended") params.set("sort", sort);
     const qs = params.toString();
-    router.push(qs ? `/products?${qs}` : "/products");
+    if (onApply) {
+      onApply(Object.fromEntries(params.entries()));
+    } else {
+      router.push(qs ? `/products?${qs}` : "/products");
+    }
     setOpen(false);
   }
 
@@ -208,7 +215,13 @@ export function ProductFilters({
           type="button"
           variant="outline"
           onClick={() =>
-            router.push(current.q ? `/products?q=${encodeURIComponent(current.q)}` : "/products")
+            onApply
+              ? onApply(current.q ? { q: current.q } : {})
+              : router.push(
+                  current.q
+                    ? `/products?q=${encodeURIComponent(current.q)}`
+                    : "/products",
+                )
           }
         >
           Clear
