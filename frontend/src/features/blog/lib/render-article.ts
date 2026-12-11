@@ -43,9 +43,14 @@ export function formatBlogDate(iso: string | null): string {
   if (!iso) return "";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
+  // timeZone pinned to UTC: the server renders in UTC, and a
+  // visitor in another timezone must hydrate the same text or
+  // React reports a hydration mismatch (dates near midnight UTC
+  // shift a day in US timezones).
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   }).format(date);
 }

@@ -35,6 +35,9 @@ const nextConfig: NextConfig = {
     // and Next/Vercel serves resized AVIF/WebP variants.
     remotePatterns: [{ protocol: "https", hostname: "**" }],
     formats: ["image/avif", "image/webp"],
+    // Optimized variants are content-addressed by source URL; keep
+    // them cached at the edge instead of re-optimizing hourly.
+    minimumCacheTTL: 2678400,
   },
   cacheComponents: true,
   partialPrefetching: true,

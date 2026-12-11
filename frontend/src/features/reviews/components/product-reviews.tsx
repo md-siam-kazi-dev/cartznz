@@ -160,7 +160,12 @@ function ReviewCard({ review }: { review: Review }) {
           </span>
         )}
         <span className="ml-auto text-xs text-muted-foreground">
-          {new Date(review.created_at).toLocaleDateString()}
+          {new Intl.DateTimeFormat("en-GB", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            timeZone: "UTC",
+          }).format(new Date(review.created_at))}
         </span>
       </div>
       {review.title && (
