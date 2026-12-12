@@ -136,6 +136,7 @@ export default function AdminBlogPage() {
           description="Create your first article, or adjust the search and filters."
         />
       ) : (
+        <>
         <MobileCardList>
           {posts.map((post) => (
             <AdminCard key={post.id}>
@@ -235,6 +236,126 @@ export default function AdminBlogPage() {
             </AdminCard>
           ))}
         </MobileCardList>
+
+        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card md:block">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-muted-foreground">
+                <th className="px-4 py-3 font-medium">Article</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Author</th>
+                <th className="px-4 py-3 font-medium">Published</th>
+                <th className="px-4 py-3 font-medium">Reads</th>
+                <th className="px-4 py-3 font-medium">Updated</th>
+                <th className="px-4 py-3 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {posts.map((post) => (
+                <tr key={post.id} className="border-b border-border last:border-0">
+                  <td className="max-w-xs px-4 py-3">
+                    <Link
+                      href={`/admin/blog/edit/${post.id}`}
+                      className="block truncate font-medium hover:underline"
+                    >
+                      {post.title}
+                    </Link>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      /blog/{post.slug}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={cn(
+                        "inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize",
+                        STATUS_STYLES[post.status] ?? STATUS_STYLES.draft,
+                      )}
+                    >
+                      {post.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">{post.authorName}</td>
+                  <td className="px-4 py-3">
+                    {post.publishedAt ? formatBlogDate(post.publishedAt) : "—"}
+                  </td>
+                  <td className="px-4 py-3">{post.viewCount}</td>
+                  <td className="px-4 py-3">{formatBlogDate(post.updatedAt)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-1">
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`/admin/blog/edit/${post.id}`}>Edit</Link>
+                      </Button>
+                      {post.status === "published" ? (
+                        <>
+                          <Button asChild size="sm" variant="ghost">
+                            <Link href={`/blog/${post.slug}`} target="_blank">
+                              View
+                            </Link>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              void runAction(
+                                () => blogService.adminUnpublish(post.id),
+                                "Article unpublished — it is a draft again.",
+                              )
+                            }
+                          >
+                            Unpublish
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button asChild size="sm" variant="ghost">
+                            <Link href={`/blog/preview/${post.id}`} target="_blank">
+                              Preview
+                            </Link>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              void runAction(
+                                () => blogService.adminPublish(post.id),
+                                "Article published.",
+                              )
+                            }
+                          >
+                            Publish
+                          </Button>
+                        </>
+                      )}
+                      {confirmDeleteId === post.id ? (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() =>
+                            void runAction(async () => {
+                              await blogService.adminDelete(post.id);
+                              setConfirmDeleteId(null);
+                            }, "Article deleted.")
+                          }
+                        >
+                          Confirm delete
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setConfirmDeleteId(post.id)}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        </>
       )}
 
       {totalPages > 1 && (
