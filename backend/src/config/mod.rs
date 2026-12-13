@@ -57,6 +57,9 @@ pub struct AppConfig {
     /// and get back hosted URLs. When absent, that endpoint reports
     /// IMAGE_STORAGE_NOT_CONFIGURED; pasting image URLs is unaffected.
     pub imgbb_api_key: Option<String>,
+    /// Automation API shared secret (scheduled blog publishing).
+    /// When unset, /automation/* reports not-configured.
+    pub automation_api_key: Option<String>,
     /// Flat shipping rate in USD cents (Phase 4 pricing service).
     pub shipping_flat_rate_cents: i64,
     /// Orders at/above this post-discount subtotal (USD cents) ship free.
@@ -184,6 +187,9 @@ impl AppConfig {
             imgbb_api_key: std::env::var("IMGBB_API_KEY")
                 .ok()
                 .filter(|v| !v.is_empty()),
+            automation_api_key: std::env::var("AUTOMATION_API_KEY")
+                .ok()
+                .filter(|v| !v.is_empty()),
             shipping_flat_rate_cents: parse_or("SHIPPING_FLAT_RATE_CENTS", 999i64)?,
             free_shipping_threshold_cents: parse_or("FREE_SHIPPING_THRESHOLD_CENTS", 7500i64)?,
         };
@@ -307,6 +313,7 @@ pub(crate) fn test_config() -> AppConfig {
         google_client_id: None,
         google_client_secret: None,
         imgbb_api_key: None,
+        automation_api_key: None,
         shipping_flat_rate_cents: 999,
         free_shipping_threshold_cents: 7500,
     }

@@ -72,6 +72,7 @@ mod tests {
             google_client_id: None,
             google_client_secret: None,
             imgbb_api_key: None,
+        automation_api_key: None,
             shipping_flat_rate_cents: 999,
             free_shipping_threshold_cents: 7500,
         }
