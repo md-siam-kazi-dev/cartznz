@@ -49,6 +49,25 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The domain served a Blogger site before Dec 2026; Google still
+  // indexes those URLs. Send them to the matching blog content
+  // instead of a 404 so rankings transfer.
+  async redirects() {
+    return [
+      {
+        source: "/2026/12/master-your-time-with-proven-time.html",
+        destination: "/blog/time-management-guide",
+        permanent: true,
+      },
+      {
+        source: "/2026/12/the-ultimate-guide-to-understanding.html",
+        destination: "/blog/smart-money-concepts-smc-beginners-guide",
+        permanent: true,
+      },
+      { source: "/2026/:path*", destination: "/blog", permanent: true },
+      { source: "/search/label/:path*", destination: "/blog", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {
