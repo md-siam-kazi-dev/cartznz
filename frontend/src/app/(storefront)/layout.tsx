@@ -18,7 +18,7 @@ export default function StorefrontLayout({
   return (
     <SmoothScroll>
       <Header />
-      {children}
+      <div className="page-enter">{children}</div>
       <Footer />
     </SmoothScroll>
   );

@@ -73,7 +73,7 @@ export function Header() {
   );
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background">
+    <header className="header-enter sticky top-0 z-50 border-b border-border bg-background">
       <Container>
         <div className="flex h-16 items-center gap-3 sm:gap-6">
           <button

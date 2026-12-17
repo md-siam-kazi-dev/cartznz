@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { Container } from "@/components/shared/container";
+import { Reveal } from "@/components/shared/reveal";
 import { LoadMoreArticles } from "@/features/blog/components/load-more";
 import { formatBlogDate } from "@/features/blog/lib/render-article";
 import {
@@ -52,6 +53,7 @@ export default async function BlogHomePage() {
 
   return (
     <Container className="py-8">
+      <Reveal immediate>
       <header className="mb-8 max-w-2xl">
         <h1 className="text-3xl font-bold tracking-tight">The Cartznz Blog</h1>
         <p className="mt-2 text-muted-foreground">
@@ -75,6 +77,7 @@ export default async function BlogHomePage() {
           </button>
         </form>
       </header>
+      </Reveal>
 
       {categories.length > 0 && (
         <nav aria-label="Blog categories" className="mb-8 flex flex-wrap gap-2">
@@ -101,6 +104,7 @@ export default async function BlogHomePage() {
       )}
 
       {hero && (
+        <Reveal>
         <section aria-label="Featured article" className="mb-12">
           <article className="group grid overflow-hidden rounded-2xl border border-border bg-card md:grid-cols-2">
             <Link
@@ -140,9 +144,11 @@ export default async function BlogHomePage() {
             </div>
           </article>
         </section>
+        </Reveal>
       )}
 
       {latestItems.length > 0 && (
+        <Reveal>
         <section aria-label="Latest articles" className="mb-12">
           <h2 className="mb-4 text-xl font-semibold">Latest articles</h2>
           <LoadMoreArticles
@@ -151,9 +157,11 @@ export default async function BlogHomePage() {
             params={{ limit: PAGE_SIZE }}
           />
         </section>
+        </Reveal>
       )}
 
       {popularItems.length > 0 && (
+        <Reveal>
         <section aria-label="Popular articles" className="mb-12">
           <h2 className="mb-4 text-xl font-semibold">Popular right now</h2>
           <ol className="grid gap-3 md:grid-cols-2">
@@ -178,9 +186,11 @@ export default async function BlogHomePage() {
             ))}
           </ol>
         </section>
+        </Reveal>
       )}
 
       {tags.length > 0 && (
+        <Reveal>
         <section aria-label="Blog tags">
           <h2 className="mb-3 text-xl font-semibold">Browse topics</h2>
           <div className="flex flex-wrap gap-2">
@@ -195,6 +205,7 @@ export default async function BlogHomePage() {
             ))}
           </div>
         </section>
+        </Reveal>
       )}
 
     </Container>
