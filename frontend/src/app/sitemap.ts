@@ -5,11 +5,11 @@ import { APP_URL } from "@/constants";
 import { backend } from "@/server/backend";
 import type { Paginated } from "@/types/api";
 import type { BlogCategory, BlogPostSummary } from "@/types/blog";
-import type { Category, Product } from "@/types/product";
+import type { Product } from "@/types/product";
 
 /**
  * Sitemap (DESIGN.md §25): static storefront routes plus every active
- * product and category listing URL from the API.
+ * product and published blog URL from the API.
  *
  * Generated per request (via `connection()`, the Cache Components
  * idiom) so a freshly deployed frontend never serves a stale
@@ -68,13 +68,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${APP_URL}/blog`, changeFrequency: "daily", priority: 0.8 },
   ];
 
-  const [products, categories, blogPosts, blogCategories] =
-    await Promise.all([
-      fetchProducts(),
-      fetchJson<Category[]>("/categories"),
-      fetchBlogPosts(),
-      fetchJson<BlogCategory[]>("/blog/categories"),
-    ]);
+  const [products, blogPosts, blogCategories] = await Promise.all([
+    fetchProducts(),
+    fetchBlogPosts(),
+    fetchJson<BlogCategory[]>("/blog/categories"),
+  ]);
 
   const productRoutes: MetadataRoute.Sitemap = products.map((product) => ({
     url: `${APP_URL}/products/${product.slug}`,
@@ -83,17 +81,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  // Category landing = the listing page filtered by that category.
-  const categoryRoutes: MetadataRoute.Sitemap = (categories ?? []).map(
-    (category) => ({
-      url: `${APP_URL}/products?category=${encodeURIComponent(category.slug)}`,
-      lastModified: category.updated_at
-        ? new Date(category.updated_at)
-        : undefined,
-      changeFrequency: "weekly",
-      priority: 0.7,
-    }),
-  );
+  // Product category filters (/products?category=…) canonicalize to
+  // /products (see products/page.tsx), so they stay out of the sitemap:
+  // listing a URL whose canonical points elsewhere makes Search Console
+  // report it as "Alternative page with proper canonical tag" and wastes
+  // crawl on a page Google will never index separately.
 
   // Blog URLs: the public API only ever returns published (or
   // due-scheduled) articles, so drafts can never leak in here.
@@ -114,7 +106,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // the sitemap so they cannot compete with the articles they list.
   return [
     ...staticRoutes,
-    ...categoryRoutes,
     ...productRoutes,
     ...blogPostRoutes,
     ...blogCategoryRoutes,
